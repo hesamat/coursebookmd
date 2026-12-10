@@ -21,8 +21,8 @@ test.describe("Runnable code blocks", () => {
     const section = await openRichContent(page);
 
     await expect(section.locator('pre[data-lang="python"] .code-run-button')).toHaveCount(
-      2,
-    ); // the greet example and the REPL transcript
+      3,
+    ); // greet, REPL transcript, and the turtle stage example
     await expect(
       section.locator('pre[data-lang="javascript"] .code-run-button'),
     ).toHaveCount(1); // the reduce example
@@ -105,6 +105,65 @@ test.describe("Runnable code blocks", () => {
     await expect(panel).toContainText('print(greet("CoursebookMD"))', {
       timeout: 20000,
     });
+    await expect(panel).toContainText("Done in");
+  });
+
+  test("turtle stage blocks show a stage and run with the stub prepended", async ({
+    page,
+  }) => {
+    // Same network-free stub as the python test above: it echoes the
+    // executed source, which pins that the worker prepends the turtle
+    // stub for stage blocks. The stub records no ops, so the stage
+    // stays in its hint state — segment geometry is unit-tested.
+    const stubBody = `
+      function makeRuntime() {
+        let write = () => {};
+        return {
+          setStdout: ({ batched }) => { write = batched; },
+          setStderr: () => {},
+          setStdin: () => {},
+          runPythonAsync: async (source) => {
+            write(source);
+            return undefined;
+          },
+          globals: { set: () => {} },
+          runPython: () => "None",
+        };
+      }
+    `;
+    await page.route("https://cdn.jsdelivr.net/pyodide/**", async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/pyodide.js")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nself.loadPyodide = async () => makeRuntime();`,
+        });
+        return;
+      }
+      if (url.endsWith("/pyodide.mjs")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nexport async function loadPyodide() { return makeRuntime(); }`,
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, body: "" });
+    });
+
+    const section = await openRichContent(page);
+    const pre = section.locator("pre", { hasText: "forward(i * 3)" });
+
+    // The stage exists before the first run, showing its hint.
+    const stage = section.locator(".turtle-stage");
+    await expect(stage).toBeVisible();
+    await expect(stage).toContainText("Press Run to draw.");
+
+    await pre.locator(".code-run-button").click();
+
+    const panel = page.locator(".code-run-output[data-run-for]");
+    await expect(panel).toContainText("def forward", { timeout: 20000 });
+    await expect(panel).toContainText("class Turtle");
+    await expect(panel).toContainText("forward(i * 3)");
     await expect(panel).toContainText("Done in");
   });
 

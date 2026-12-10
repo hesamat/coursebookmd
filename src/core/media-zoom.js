@@ -12,8 +12,8 @@ import { icon } from "./icon.js";
 /** Below this many pixels in BOTH directions the media is a logo or icon. */
 const MIN_ZOOMABLE_PX = 80;
 
-/** Diagrams are wrapped by ContentEnhancer in one of these. */
-const DIAGRAM_SELECTOR = ".d2-diagram svg, .svg-diagram svg";
+/** Diagrams are wrapped by ContentEnhancer in one of these (the turtle stage panel likewise, from code-run-ui). */
+const DIAGRAM_SELECTOR = ".d2-diagram svg, .svg-diagram svg, .turtle-stage svg";
 
 /** Display math (KaTeX auto-render wraps it); inline math has no wrapper. */
 const MATH_SELECTOR = ".katex-display";

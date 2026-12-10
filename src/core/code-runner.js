@@ -74,7 +74,11 @@ function attachRouter(entry) {
     } else if (msg.type === "output") {
       session.onOutput?.(msg.stream, msg.text);
     } else if (msg.type === "done") {
-      finishSession(entry, session, { ok: msg.ok, durationMs: msg.durationMs });
+      finishSession(entry, session, {
+        ok: msg.ok,
+        durationMs: msg.durationMs,
+        ...(Array.isArray(msg.ops) && msg.ops.length > 0 ? { ops: msg.ops } : {}),
+      });
     }
   };
 
@@ -112,12 +116,14 @@ export function warmPython() {
  * @param {object} opts
  * @param {"python"|"javascript"} opts.lang
  * @param {string} opts.code
+ * @param {boolean} [opts.stage] - turtle stage run: the worker prepends the
+ *   turtle stub and returns recorded drawing ops on the outcome
  * @param {(message: string) => void} [opts.onStatus]
  * @param {(stream: "stdout"|"stderr", text: string) => void} [opts.onOutput]
- * @param {(outcome: {ok: boolean, stopped?: boolean, durationMs?: number}) => void} [opts.onDone]
+ * @param {(outcome: {ok: boolean, stopped?: boolean, durationMs?: number, ops?: unknown[]}) => void} [opts.onDone]
  * @returns {{ stop: () => void }}
  */
-export function runCode({ lang, code, onStatus, onOutput, onDone }) {
+export function runCode({ lang, code, stage = false, onStatus, onOutput, onDone }) {
   const id = nextRunId();
   let entry;
 
@@ -148,7 +154,7 @@ export function runCode({ lang, code, onStatus, onOutput, onDone }) {
   };
   entry.sessions.set(id, session);
 
-  worker.postMessage({ type: "run", id, lang, code, pyodideUrl: PYODIDE_URL });
+  worker.postMessage({ type: "run", id, lang, code, pyodideUrl: PYODIDE_URL, stage });
 
   return {
     stop() {

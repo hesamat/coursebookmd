@@ -545,6 +545,11 @@ function serializeSection(container) {
   for (const panel of container.querySelectorAll(".code-run-output")) {
     panel.remove();
   }
+  // Stage panels likewise: the exported viewer recreates the stage on
+  // first run instead of shipping a snapshot drawing.
+  for (const panel of container.querySelectorAll(".turtle-stage")) {
+    panel.remove();
+  }
   return container.innerHTML;
 }
 
@@ -1376,6 +1381,7 @@ function getExportOverridesCss() {
       #content details {
         box-shadow: none;
       }
+
 
       /* The label chip overhangs the frame by half its height, so a callout
          pushed to a page top would get that overhang chopped by the page
