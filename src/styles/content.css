@@ -1145,8 +1145,9 @@
    clones into the presentation popup and prints; the graph-paper
    backdrop is CSS gradients keyed to the stage's center origin. */
 #content .turtle-stage {
+  /* No max-width of its own: the section measure rules stretch it to
+     the same width as the code block it sits under. */
   margin: 0 auto 1em;
-  max-width: 640px;
   border: 1px solid var(--code-border);
   border-radius: var(--radius-sm);
   background: var(--surface-bg);
