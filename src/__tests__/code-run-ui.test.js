@@ -1,4 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { attachMediaZoom } from "../core/media-zoom.js";
+
+// jsdom implements neither `inert` nor its reflection (same shim as
+// media-zoom.test.js); the stage-zoom test below opens the overlay.
+if (!("inert" in window.HTMLElement.prototype)) {
+  Object.defineProperty(window.HTMLElement.prototype, "inert", {
+    configurable: true,
+    writable: true,
+    value: false,
+  });
+}
 import {
   createEditButton,
   isRunnableCodeBlock,
@@ -553,6 +564,7 @@ describe("turtle stage blocks", () => {
     expect(panel.querySelector(".turtle-stage__hint")?.textContent).toBe(
       "Press Run to draw.",
     );
+    expect(panel.querySelectorAll(".turtle-origin path")).toHaveLength(2);
     expect(ensureStagePanel(pre)).toBe(panel);
   });
 
@@ -592,6 +604,8 @@ describe("turtle stage blocks", () => {
       expect(paths[0].getAttribute("d")).toBe("M 0 0 L 100 0");
       expect(paths[1].getAttribute("d")).toBe("M 100 0 L 100 100");
       expect(stagePanel.classList.contains("has-drawing")).toBe(true);
+      // A drawing program prints nothing — that is not "no output".
+      expect(outputPanel.querySelector(".run-empty")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -605,6 +619,70 @@ describe("turtle stage blocks", () => {
     playTurtleOps(panel, []);
     expect(panel.classList.contains("has-drawing")).toBe(false);
     expect(panel.querySelector(".turtle-stage__hint")).not.toBeNull();
+  });
+
+  it("scales a long replay down to the total budget", () => {
+    const ops = [];
+    for (let i = 0; i < 60; i++) {
+      ops.push(["forward", i * 3], ["right", 59]);
+    }
+    const events = computeTurtleTimeline(ops);
+    const total = events.reduce((sum, e) => sum + e.durationMs, 0);
+    expect(total).toBeLessThanOrEqual(4000);
+    expect(events.filter((e) => !e.pause)).toHaveLength(59);
+  });
+
+  it("resets the segment cap on clear", () => {
+    const ops = Array.from({ length: 10001 }, () => ["forward", 1]);
+    ops.push(["clear"], ["forward", 1]);
+    const segments = computeTurtleTimeline(ops).filter((e) => !e.pause);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ x1: 10001, y1: 0, x2: 10002, y2: 0 });
+  });
+
+  it("notes truncation when the op cap is hit", async () => {
+    const fake = makeFakeRunner();
+    _overrideRunnerForTests(fake);
+    const pre = makePre("python", "forward(1)", "stage");
+    const button = document.createElement("button");
+    button.className = "code-run-button";
+    pre.appendChild(button);
+    document.body.appendChild(pre);
+
+    await handleRunAction(pre);
+    fake.calls[0].opts.onDone({
+      ok: true,
+      ops: Array.from({ length: 10000 }, () => ["forward", 1]),
+    });
+
+    const panel = document.querySelector(".code-run-output");
+    expect(panel.textContent).toContain("10,000-operation limit");
+  });
+
+  it("stage drawings open in click-to-zoom like other diagrams", async () => {
+    vi.useFakeTimers();
+    let zoom;
+    try {
+      const pre = makePre("python", "forward(10)", "stage");
+      document.body.appendChild(pre);
+      const panel = ensureStagePanel(pre);
+      playTurtleOps(panel, [["forward", 10]]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(panel.classList.contains("has-drawing")).toBe(true);
+
+      zoom = attachMediaZoom(document.body);
+      panel
+        .querySelector(".turtle-drawings path")
+        .dispatchEvent(
+          new window.MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+      expect(document.querySelector(".media-zoom")?.classList.contains("is-open")).toBe(
+        true,
+      );
+    } finally {
+      zoom?.destroy();
+      vi.useRealTimers();
+    }
   });
 
   it("discardRunPanel removes the stage panel too", () => {

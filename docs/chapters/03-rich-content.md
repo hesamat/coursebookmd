@@ -41,6 +41,8 @@ Hello, CoursebookMD!
 
 A `python` block marked `stage` (instead of `run`) draws instead of only printing: it gets the same Run and Edit buttons, plus a drawing stage under the code. The stage provides a small turtle API directly — no import needed: `forward(n)`, `back(n)`, `left(deg)`, `right(deg)`, `penup()`, `pendown()`, `color(name)`, `width(n)`, `goto(x, y)`, `home()`, `clear()`, and `speed(n)`. The turtle starts at the center of the stage facing right, one unit is one stage unit (the stage spans x −320…320, y −200…200, y up), and pressing Run animates the drawing line by line. Edit the numbers and run again to redraw; anything the program prints still appears in the output panel below the stage, and if the program fails, whatever was drawn up to the failure stays.
 
+Stage code is a CoursebookMD mini-dialect, not CPython's turtle module: there is no `import turtle` and no `Turtle()` objects, calls such as `circle()` are not provided, and stage code will not run unchanged in a desktop Python environment. Drawings are also live-only: the HTML and PDF exports ship the code and Run button, and the drawing appears only when the exported viewer runs it. In presentation mode the projector window shows the stage as it was when its content was last sent, so run a demonstration before presenting it.
+
 ```python stage
 for i in range(60):
     forward(i * 3)

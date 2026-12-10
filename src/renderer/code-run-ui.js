@@ -313,12 +313,21 @@ export async function handleRunAction(pre) {
       // A run that produced no output never cleared the status line
       // (only output chunks do), so drop it before the outcome meta.
       panelStatus(panel, null);
-      if (outcome.ok && !outcome.stopped && !sawOutput) {
+      // Stage runs draw instead of printing; a drawing with no stdout is
+      // not "no output" — the stage is right there showing it.
+      if (outcome.ok && !outcome.stopped && !sawOutput && !stage) {
         appendRunEmptyNote(panel);
       }
       appendRunMeta(panel, outcome);
       if (stagePanel && outcome.ops?.length) {
         playTurtleOps(stagePanel, outcome.ops);
+        if (outcome.ops.length >= 10000) {
+          appendRunOutput(
+            panel,
+            "stderr",
+            "Drawing stopped at the 10,000-operation limit.\n",
+          );
+        }
       }
     },
   });
@@ -354,6 +363,7 @@ export function discardAllRunSessions() {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const STAGE_VIEWBOX = "-320 -200 640 400";
+const TURTLE_REPLAY_BUDGET_MS = 4000;
 
 function cancelTurtleReplay(panel) {
   for (const timer of panel._turtleTimers ?? []) clearTimeout(timer);
@@ -389,9 +399,22 @@ export function ensureStagePanel(pre) {
     svg.setAttribute("viewBox", STAGE_VIEWBOX);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Turtle drawing");
+    // Dashed axes through the origin so goto(x, y) has a home reference.
+    const origin = document.createElementNS(SVG_NS, "g");
+    origin.classList.add("turtle-origin");
+    origin.setAttribute("stroke", "currentColor");
+    origin.setAttribute("stroke-width", "1");
+    origin.setAttribute("stroke-dasharray", "3 5");
+    origin.setAttribute("opacity", "0.4");
+    for (const d of ["M -320 0 H 320", "M 0 -200 V 200"]) {
+      const axis = document.createElementNS(SVG_NS, "path");
+      axis.setAttribute("d", d);
+      axis.setAttribute("fill", "none");
+      origin.appendChild(axis);
+    }
     const drawings = document.createElementNS(SVG_NS, "g");
     drawings.classList.add("turtle-drawings");
-    svg.appendChild(drawings);
+    svg.append(origin, drawings);
 
     const hint = document.createElement("p");
     hint.className = "turtle-stage__hint";
@@ -436,16 +459,20 @@ export function computeTurtleTimeline(ops) {
     const dist = Math.hypot(nx - x, ny - y);
     if (dist > 0) {
       if (pen) {
-        segmentCount += 1;
-        events.push({
-          x1: round2(x),
-          y1: round2(y),
-          x2: round2(nx),
-          y2: round2(ny),
-          stroke,
-          width,
-          durationMs: moveDuration(dist),
-        });
+        // Cap at push time, not loop-top: later ops (a clear) must still
+        // process so the count can reset and drawing can resume.
+        if (segmentCount <= 10000) {
+          segmentCount += 1;
+          events.push({
+            x1: round2(x),
+            y1: round2(y),
+            x2: round2(nx),
+            y2: round2(ny),
+            stroke,
+            width,
+            durationMs: moveDuration(dist),
+          });
+        }
       } else {
         events.push({ pause: true, durationMs: moveDuration(dist) });
       }
@@ -456,8 +483,6 @@ export function computeTurtleTimeline(ops) {
 
   for (const op of Array.isArray(ops) ? ops : []) {
     if (!Array.isArray(op)) continue;
-    // Defense in depth alongside the worker stub's own cap.
-    if (segmentCount > 10000) break;
     const [name, a, b] = op;
     const rad = (deg) => (deg * Math.PI) / 180;
     switch (name) {
@@ -503,6 +528,7 @@ export function computeTurtleTimeline(ops) {
       case "clear":
         // Turtle semantics: the picture goes, the turtle stays put.
         events.length = 0;
+        segmentCount = 0;
         break;
       case "speed": {
         const s = Number(a);
@@ -511,6 +537,17 @@ export function computeTurtleTimeline(ops) {
       }
       default:
         break;
+    }
+  }
+  // Bound the whole replay: the natural durations sum to ~11s for the
+  // shipped spiral, which reads as broken in a classroom. Scale every
+  // duration down proportionally so even huge drawings finish in budget.
+  const totalMs = events.reduce((sum, event) => sum + event.durationMs, 0);
+  if (totalMs > TURTLE_REPLAY_BUDGET_MS) {
+    const scale = TURTLE_REPLAY_BUDGET_MS / totalMs;
+    for (const event of events) {
+      // Floor, not round: per-event rounding could sum past the budget.
+      event.durationMs = Math.floor(event.durationMs * scale);
     }
   }
   return events;
