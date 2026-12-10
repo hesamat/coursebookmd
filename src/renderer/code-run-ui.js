@@ -483,7 +483,7 @@ export function computeTurtleTimeline(ops) {
 
   for (const op of Array.isArray(ops) ? ops : []) {
     if (!Array.isArray(op)) continue;
-    const [name, a, b] = op;
+    const [name, a, b, c, d] = op;
     const rad = (deg) => (deg * Math.PI) / 180;
     switch (name) {
       case "forward": {
@@ -524,6 +524,17 @@ export function computeTurtleTimeline(ops) {
       case "home":
         travelTo(0, 0);
         heading = 0;
+        break;
+      case "dot":
+        events.push({
+          dot: {
+            cx: round2(Number(a) || 0),
+            cy: round2(-(Number(b) || 0)),
+            r: round2(Math.max((Number(c) || 2) / 2, 0.5)),
+            fill: typeof d === "string" && d ? d : "currentColor",
+          },
+          durationMs: Math.round(40 / speed),
+        });
         break;
       case "clear":
         // Turtle semantics: the picture goes, the turtle stays put.
@@ -574,6 +585,21 @@ export function playTurtleOps(panel, ops) {
   let delay = 0;
   for (const event of computeTurtleTimeline(ops)) {
     if (event.pause) {
+      delay += event.durationMs;
+      continue;
+    }
+    if (event.dot) {
+      const drawDot = () => {
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", String(event.dot.cx));
+        circle.setAttribute("cy", String(event.dot.cy));
+        circle.setAttribute("r", String(event.dot.r));
+        circle.setAttribute("fill", event.dot.fill);
+        layer.appendChild(circle);
+        panel.classList.add("has-drawing");
+      };
+      if (reduceMotion) drawDot();
+      else panel._turtleTimers.push(setTimeout(drawDot, delay));
       delay += event.durationMs;
       continue;
     }

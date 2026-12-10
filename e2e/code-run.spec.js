@@ -162,6 +162,7 @@ test.describe("Runnable code blocks", () => {
 
     const panel = page.locator(".code-run-output[data-run-for]");
     await expect(panel).toContainText("def forward", { timeout: 20000 });
+    await expect(panel).toContainText("class Turtle");
     await expect(panel).toContainText("forward(i * 3)");
     await expect(panel).toContainText("Done in");
   });

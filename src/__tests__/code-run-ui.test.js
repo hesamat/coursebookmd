@@ -685,6 +685,31 @@ describe("turtle stage blocks", () => {
     }
   });
 
+  it("turns dot ops into positioned circles in the timeline", () => {
+    const events = computeTurtleTimeline([["dot", 10, 20, 8, "red"]]);
+    expect(events).toHaveLength(1);
+    expect(events[0].dot).toEqual({ cx: 10, cy: -20, r: 4, fill: "red" });
+  });
+
+  it("replays dot ops as filled circles", async () => {
+    vi.useFakeTimers();
+    try {
+      const pre = makePre("python", "dot(10)", "stage");
+      document.body.appendChild(pre);
+      const panel = ensureStagePanel(pre);
+
+      playTurtleOps(panel, [["dot", 0, 0, 10, "red"]]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      const circle = panel.querySelector(".turtle-drawings circle");
+      expect(circle?.getAttribute("r")).toBe("5");
+      expect(circle?.getAttribute("fill")).toBe("red");
+      expect(panel.classList.contains("has-drawing")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("discardRunPanel removes the stage panel too", () => {
     const pre = makePre("python", "forward(10)", "stage");
     document.body.appendChild(pre);

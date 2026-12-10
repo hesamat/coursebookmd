@@ -124,37 +124,157 @@ async function ensurePyodide(id, pyodideUrl) {
 // main thread replays as SVG segments. Pure Python (no JS-callable
 // injection) so it lands in the per-run namespace unchanged.
 const TURTLE_STUB = `
+import sys as _coursebook_sys
+import types as _coursebook_types
+import math as _coursebook_math
+
 __coursebook_turtle_ops__ = []
-def __op(*args):
+def _op(*args):
     if len(__coursebook_turtle_ops__) < 10000:
         __coursebook_turtle_ops__.append(list(args))
-def forward(distance):
-    __op("forward", float(distance))
-def back(distance):
-    __op("back", float(distance))
-def right(angle):
-    __op("right", float(angle))
-def left(angle):
-    __op("left", float(angle))
-def penup():
-    __op("penup")
-def pendown():
-    __op("pendown")
-def color(name):
-    __op("color", str(name))
-def width(w):
-    __op("width", float(w))
-def goto(x, y):
-    __op("goto", float(x), float(y))
-def home():
-    __op("home")
-def clear():
-    __op("clear")
-def speed(s):
-    try:
-        __op("speed", float(s))
-    except Exception:
+
+_SPEED_WORDS = {"slowest": 1, "slow": 1.5, "normal": 3, "fast": 6, "fastest": 10}
+
+class Turtle:
+    def __init__(self, *args, **kwargs):
+        self._x = 0.0
+        self._y = 0.0
+        self._heading = 0.0
+        self._pen = True
+        self._color = "currentColor"
+        self._width = 2.0
+        self._speed = 3
+    def _travel(self, nx, ny):
+        # Sync the shared replay pose to this turtle, then move: tuples
+        # of penup/goto keep interleaved turtles drawing from their own
+        # positions instead of the last writer's.
+        _op("penup")
+        _op("goto", self._x, self._y)
+        if self._pen:
+            _op("pendown")
+            _op("color", self._color)
+            _op("width", self._width)
+        _op("goto", nx, ny)
+        self._x, self._y = nx, ny
+    def forward(self, distance):
+        d = float(distance)
+        r = _coursebook_math.radians(self._heading)
+        self._travel(self._x + _coursebook_math.cos(r) * d,
+                     self._y + _coursebook_math.sin(r) * d)
+    def back(self, distance):
+        self.forward(-float(distance))
+    def right(self, angle):
+        self._heading -= float(angle)
+    def left(self, angle):
+        self._heading += float(angle)
+    def penup(self):
+        self._pen = False
+        _op("penup")
+    def pendown(self):
+        self._pen = True
+        _op("pendown")
+    def color(self, *args):
+        try:
+            if len(args) == 1:
+                c = str(args[0])
+            elif len(args) == 3:
+                vals = [float(v) for v in args]
+                if max(vals) <= 1.0:
+                    vals = [v * 255 for v in vals]
+                c = "#%02x%02x%02x" % tuple(max(0, min(255, round(v))) for v in vals)
+            else:
+                return
+        except Exception:
+            return
+        self._color = c
+        _op("color", c)
+    def width(self, w=None):
+        if w is None:
+            return self._width
+        self._width = float(w)
+        _op("width", self._width)
+    def goto(self, x, y):
+        self._travel(float(x), float(y))
+    def home(self):
+        self._travel(0.0, 0.0)
+        self._heading = 0.0
+    def clear(self):
+        _op("clear")
+    def reset(self):
+        _op("clear")
+        self._x = 0.0
+        self._y = 0.0
+        self._heading = 0.0
+        self._pen = True
+        self._color = "currentColor"
+        self._width = 2.0
+    def speed(self, s=None):
+        if s is None:
+            return self._speed
+        if isinstance(s, str):
+            s = _SPEED_WORDS.get(s.lower(), 3)
+        s = float(s)
+        self._speed = s
+        _op("speed", 10.0 if s == 0 else s)
+    def circle(self, radius, extent=None, steps=None):
+        r = float(radius)
+        if r == 0:
+            return
+        if extent is None:
+            extent = 360.0
+        extent = float(extent)
+        n = int(steps) if steps else max(12, int(abs(extent) / 10) or 1)
+        if n <= 0:
+            return
+        step_angle = extent / n
+        chord = 2 * abs(r) * _coursebook_math.sin(
+            _coursebook_math.radians(abs(step_angle)) / 2)
+        turn = step_angle if r > 0 else -step_angle
+        if extent < 0:
+            turn = -turn
+        for _i in range(n):
+            self.forward(chord)
+            self._heading += turn
+    def dot(self, size=None, color=None):
+        d = float(size) if size is not None else self._width * 2
+        c = str(color) if color is not None else self._color
+        _op("dot", self._x, self._y, d, c)
+    def done(self):
         pass
+    def mainloop(self):
+        pass
+    def bye(self):
+        pass
+
+class Screen:
+    def __init__(self, *args, **kwargs):
+        pass
+    def bgcolor(self, *args, **kwargs):
+        pass
+    def title(self, *args, **kwargs):
+        pass
+    def setup(self, *args, **kwargs):
+        pass
+    def exitonclick(self, *args, **kwargs):
+        pass
+    def mainloop(self):
+        pass
+    def bye(self):
+        pass
+
+_default_turtle = Turtle()
+_names = ["forward", "back", "right", "left", "penup", "pendown", "color",
+          "width", "goto", "home", "clear", "reset", "speed", "circle",
+          "dot", "done", "mainloop"]
+for _name in _names:
+    globals()[_name] = getattr(_default_turtle, _name)
+_turtle_module = _coursebook_types.ModuleType("turtle")
+for _name in _names:
+    setattr(_turtle_module, _name, getattr(_default_turtle, _name))
+_turtle_module.Turtle = Turtle
+_turtle_module.Screen = Screen
+_turtle_module.__all__ = _names + ["Turtle", "Screen"]
+_coursebook_sys.modules["turtle"] = _turtle_module
 `;
 
 async function collectTurtleOps(py, globals) {
