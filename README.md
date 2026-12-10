@@ -45,6 +45,7 @@ Because reading, teaching, and publishing all use the same source, the courseboo
 - **Tap to expand media** — click or tap any image or diagram to open it full-size over a dimmed backdrop (`Esc` or a click closes it). On phones this is how a wide diagram, or an image a table crops to a shared height, becomes readable
 - **Copy to clipboard** — one-click copy on every code block
 - **Runnable code blocks** — fenced `python` and `javascript` blocks marked with `run` in the fence info string get a Run button beside Copy: the code executes in the browser (Python via Pyodide/WebAssembly, preloaded in the background from the CDN, ~10 MB) with stdout/stderr streaming into an output panel and a Stop button for runaway loops. Opt-in by design: blocks that need `input()`, files, packages, or the page itself stay non-runnable. REPL transcripts (`>>>` prompts) are stripped before running. Works in the app and in the static HTML export
+- **Turtle stage blocks** — a `python` fence marked `stage` gets a drawing stage under the code instead of only text output: a built-in turtle API (`forward`, `right`, `color`, … — no import) records the drawing as the program runs and replays it line by line as SVG, so students edit the numbers and redraw. Print output still appears below the stage; a failure keeps whatever was drawn before it
 - **Themes** — light/dark mode with three palettes (Warm Graphite, Cool Indigo, Blue Slate)
 - **Settings modal** — theme and palette selection
 

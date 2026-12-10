@@ -1140,6 +1140,52 @@
   border-radius: var(--radius-sm);
 }
 
+/* Turtle stage (renderer/code-run-ui.js): the drawing surface under a
+   python `stage` block. Segments are SVG (not canvas) so a drawing
+   clones into the presentation popup and prints; the graph-paper
+   backdrop is CSS gradients keyed to the stage's center origin. */
+#content .turtle-stage {
+  margin: 0 auto 1em;
+  max-width: 640px;
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-bg);
+  padding: 10px;
+}
+
+#content .turtle-stage svg {
+  display: none;
+  width: 100%;
+  height: auto;
+  color: var(--text-high);
+  background-image:
+    linear-gradient(rgba(var(--color-slate), 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--color-slate), 0.16) 1px, transparent 1px),
+    linear-gradient(rgba(var(--color-slate), 0.32) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--color-slate), 0.32) 1px, transparent 1px);
+  background-size:
+    32px 32px,
+    32px 32px,
+    160px 160px,
+    160px 160px;
+  background-position: center center;
+}
+
+#content .turtle-stage.has-drawing svg {
+  display: block;
+}
+
+#content .turtle-stage.has-drawing .turtle-stage__hint {
+  display: none;
+}
+
+#content .turtle-stage__hint {
+  color: var(--text-medium);
+  font-size: 0.9em;
+  text-align: center;
+  padding: 18px 8px;
+}
+
 #content .diagram-error {
   color: var(--error);
   font-family: var(--font-mono);
