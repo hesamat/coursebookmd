@@ -1,4 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { attachMediaZoom } from "../core/media-zoom.js";
+
+// jsdom implements neither `inert` nor its reflection (same shim as
+// media-zoom.test.js); the stage-zoom test below opens the overlay.
+if (!("inert" in window.HTMLElement.prototype)) {
+  Object.defineProperty(window.HTMLElement.prototype, "inert", {
+    configurable: true,
+    writable: true,
+    value: false,
+  });
+}
 import {
   createEditButton,
   isRunnableCodeBlock,
@@ -13,7 +24,14 @@ import {
   __test,
 } from "../renderer/code-run-ui.js";
 
-const { panelStatus, appendRunMeta } = __test;
+const {
+  panelStatus,
+  appendRunMeta,
+  isStageCodeBlock,
+  ensureStagePanel,
+  computeTurtleTimeline,
+  playTurtleOps,
+} = __test;
 
 function makePre(lang, source, info = "") {
   const container = document.createElement("div");
@@ -460,5 +478,245 @@ describe("schedulePythonWarm", () => {
 
     expect(scheduled).toBe(0);
     expect(warmPython).not.toHaveBeenCalled();
+  });
+});
+
+describe("turtle stage blocks", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("treats python stage fences as runnable stage blocks", () => {
+    const stage = makePre("python", "forward(10)", "stage");
+    expect(isStageCodeBlock(stage)).toBe(true);
+    expect(isRunnableCodeBlock(stage)).toBe(true);
+    // Stage is python-only in v1: javascript needs run and stays non-stage.
+    expect(isStageCodeBlock(makePre("javascript", "forward(10)", "stage"))).toBe(false);
+    expect(isRunnableCodeBlock(makePre("javascript", "x;", "stage"))).toBe(false);
+    expect(isStageCodeBlock(makePre("python", "forward(10)", "run"))).toBe(false);
+    expect(isStageCodeBlock(makePre("python", "  ", "stage"))).toBe(false);
+  });
+
+  it("builds a square from forward/right ops in screen coordinates", () => {
+    const events = computeTurtleTimeline([
+      ["forward", 100],
+      ["right", 90],
+      ["forward", 100],
+      ["right", 90],
+      ["forward", 100],
+      ["right", 90],
+      ["forward", 100],
+    ]);
+    const segments = events.filter((e) => !e.pause);
+    expect(segments.map((s) => [s.x1, s.y1, s.x2, s.y2])).toEqual([
+      [0, 0, 100, 0],
+      [100, 0, 100, 100],
+      [100, 100, 0, 100],
+      [0, 100, 0, 0],
+    ]);
+    expect(events.filter((e) => e.pause)).toHaveLength(3);
+  });
+
+  it("honors pen state, color, width, goto (y-up), and left turns", () => {
+    const events = computeTurtleTimeline([
+      ["color", "red"],
+      ["width", 3],
+      ["penup"],
+      ["goto", 50, 50],
+      ["pendown"],
+      ["forward", 10],
+      ["left", 90],
+      ["forward", 10],
+    ]);
+    const segments = events.filter((e) => !e.pause);
+    expect(segments).toHaveLength(2);
+    expect(segments[0]).toMatchObject({
+      x1: 50,
+      y1: -50,
+      x2: 60,
+      y2: -50,
+      stroke: "red",
+      width: 3,
+    });
+    // Facing east, left turns north: screen y decreases.
+    expect(segments[1]).toMatchObject({ x1: 60, y1: -50, x2: 60, y2: -60 });
+  });
+
+  it("clear wipes earlier segments but keeps the turtle pose", () => {
+    const segments = computeTurtleTimeline([
+      ["forward", 10],
+      ["clear"],
+      ["forward", 10],
+    ]).filter((e) => !e.pause);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ x1: 10, y1: 0, x2: 20, y2: 0 });
+  });
+
+  it("ensureStagePanel creates and reuses a paired stage after the pre", () => {
+    const pre = makePre("python", "forward(10)", "stage");
+    document.body.appendChild(pre);
+
+    const panel = ensureStagePanel(pre);
+    expect(panel.className).toBe("turtle-stage");
+    expect(panel.previousElementSibling).toBe(pre);
+    expect(panel.getAttribute("data-stage-for")).toBe(pre.getAttribute("data-run-id"));
+    expect(panel.querySelector("svg")?.getAttribute("viewBox")).toBe("-320 -200 640 400");
+    expect(panel.querySelector(".turtle-stage__hint")?.textContent).toBe(
+      "Press Run to draw.",
+    );
+    expect(panel.querySelectorAll(".turtle-origin path")).toHaveLength(2);
+    expect(ensureStagePanel(pre)).toBe(panel);
+  });
+
+  it("runs stage blocks with stage set and replays ops onto the stage", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = makeFakeRunner();
+      _overrideRunnerForTests(fake);
+
+      const pre = makePre("python", "forward(100)", "stage");
+      const button = document.createElement("button");
+      button.className = "code-run-button";
+      pre.appendChild(button);
+      document.body.appendChild(pre);
+
+      await handleRunAction(pre);
+      expect(fake.calls).toHaveLength(1);
+      expect(fake.calls[0].opts.stage).toBe(true);
+
+      const stagePanel = document.querySelector(".turtle-stage");
+      const outputPanel = document.querySelector(".code-run-output");
+      expect(stagePanel.previousElementSibling).toBe(pre);
+      expect(outputPanel.previousElementSibling).toBe(stagePanel);
+
+      fake.calls[0].opts.onDone({
+        ok: true,
+        ops: [
+          ["forward", 100],
+          ["right", 90],
+          ["forward", 100],
+        ],
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+
+      const paths = stagePanel.querySelectorAll(".turtle-drawings path");
+      expect(paths).toHaveLength(2);
+      expect(paths[0].getAttribute("d")).toBe("M 0 0 L 100 0");
+      expect(paths[1].getAttribute("d")).toBe("M 100 0 L 100 100");
+      expect(stagePanel.classList.contains("has-drawing")).toBe(true);
+      // A drawing program prints nothing — that is not "no output".
+      expect(outputPanel.querySelector(".run-empty")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores ops and leaves the hint when playTurtleOps gets none", () => {
+    const pre = makePre("python", "forward(10)", "stage");
+    document.body.appendChild(pre);
+    const panel = ensureStagePanel(pre);
+
+    playTurtleOps(panel, []);
+    expect(panel.classList.contains("has-drawing")).toBe(false);
+    expect(panel.querySelector(".turtle-stage__hint")).not.toBeNull();
+  });
+
+  it("scales a long replay down to the total budget", () => {
+    const ops = [];
+    for (let i = 0; i < 60; i++) {
+      ops.push(["forward", i * 3], ["right", 59]);
+    }
+    const events = computeTurtleTimeline(ops);
+    const total = events.reduce((sum, e) => sum + e.durationMs, 0);
+    expect(total).toBeLessThanOrEqual(4000);
+    expect(events.filter((e) => !e.pause)).toHaveLength(59);
+  });
+
+  it("resets the segment cap on clear", () => {
+    const ops = Array.from({ length: 10001 }, () => ["forward", 1]);
+    ops.push(["clear"], ["forward", 1]);
+    const segments = computeTurtleTimeline(ops).filter((e) => !e.pause);
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({ x1: 10001, y1: 0, x2: 10002, y2: 0 });
+  });
+
+  it("notes truncation when the op cap is hit", async () => {
+    const fake = makeFakeRunner();
+    _overrideRunnerForTests(fake);
+    const pre = makePre("python", "forward(1)", "stage");
+    const button = document.createElement("button");
+    button.className = "code-run-button";
+    pre.appendChild(button);
+    document.body.appendChild(pre);
+
+    await handleRunAction(pre);
+    fake.calls[0].opts.onDone({
+      ok: true,
+      ops: Array.from({ length: 10000 }, () => ["forward", 1]),
+    });
+
+    const panel = document.querySelector(".code-run-output");
+    expect(panel.textContent).toContain("10,000-operation limit");
+  });
+
+  it("stage drawings open in click-to-zoom like other diagrams", async () => {
+    vi.useFakeTimers();
+    let zoom;
+    try {
+      const pre = makePre("python", "forward(10)", "stage");
+      document.body.appendChild(pre);
+      const panel = ensureStagePanel(pre);
+      playTurtleOps(panel, [["forward", 10]]);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(panel.classList.contains("has-drawing")).toBe(true);
+
+      zoom = attachMediaZoom(document.body);
+      panel
+        .querySelector(".turtle-drawings path")
+        .dispatchEvent(
+          new window.MouseEvent("click", { bubbles: true, cancelable: true }),
+        );
+      expect(document.querySelector(".media-zoom")?.classList.contains("is-open")).toBe(
+        true,
+      );
+    } finally {
+      zoom?.destroy();
+      vi.useRealTimers();
+    }
+  });
+
+  it("turns dot ops into positioned circles in the timeline", () => {
+    const events = computeTurtleTimeline([["dot", 10, 20, 8, "red"]]);
+    expect(events).toHaveLength(1);
+    expect(events[0].dot).toEqual({ cx: 10, cy: -20, r: 4, fill: "red" });
+  });
+
+  it("replays dot ops as filled circles", async () => {
+    vi.useFakeTimers();
+    try {
+      const pre = makePre("python", "dot(10)", "stage");
+      document.body.appendChild(pre);
+      const panel = ensureStagePanel(pre);
+
+      playTurtleOps(panel, [["dot", 0, 0, 10, "red"]]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      const circle = panel.querySelector(".turtle-drawings circle");
+      expect(circle?.getAttribute("r")).toBe("5");
+      expect(circle?.getAttribute("fill")).toBe("red");
+      expect(panel.classList.contains("has-drawing")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("discardRunPanel removes the stage panel too", () => {
+    const pre = makePre("python", "forward(10)", "stage");
+    document.body.appendChild(pre);
+    ensureStagePanel(pre);
+    const runId = pre.getAttribute("data-run-id");
+
+    discardRunPanel(runId);
+    expect(document.querySelector(".turtle-stage")).toBeNull();
   });
 });

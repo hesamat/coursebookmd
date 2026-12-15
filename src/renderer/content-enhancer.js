@@ -18,9 +18,11 @@ import {
   createRunButton,
   currentCodeSource,
   enterEditMode,
+  ensureStagePanel,
   exitEditMode,
   isEditing,
   isRunnableCodeBlock,
+  isStageCodeBlock,
   schedulePythonWarm,
   setEditHighlighter,
 } from "./code-run-ui.js";
@@ -419,6 +421,8 @@ function addCopyButtonsToCodeBlocks(rootEl) {
         pre.appendChild(createEditButton(pre));
       }
     }
+    // Turtle stage blocks also get their drawing surface under the code.
+    if (isStageCodeBlock(pre)) ensureStagePanel(pre);
   }
 }
 

@@ -83,7 +83,22 @@ function languageOf(pre) {
  * @param {HTMLElement} pre
  * @returns {boolean}
  */
+/**
+ * A python block with `stage` in the fence info string runs as a turtle
+ * drawing: the worker records turtle ops and the stage panel replays
+ * them. Stage implies runnable (python only in v1).
+ * @param {HTMLElement} pre
+ * @returns {boolean}
+ */
+export function isStageCodeBlock(pre) {
+  if (!pre || pre.closest(".d2-diagram, .svg-diagram")) return false;
+  if (!/\bstage\b/.test(pre.getAttribute("data-info") || "")) return false;
+  if (normalizeCodeLanguage(languageOf(pre)) !== "python") return false;
+  return currentCodeSource(pre).trim() !== "";
+}
+
 export function isRunnableCodeBlock(pre) {
+  if (isStageCodeBlock(pre)) return true;
   if (!pre || pre.closest(".d2-diagram, .svg-diagram")) return false;
   const info = pre.getAttribute("data-info") || "";
   if (!/\brun\b/.test(info)) return false;
@@ -164,8 +179,11 @@ export function ensureOutputPanel(pre) {
     panel.setAttribute("aria-label", "Code output");
   }
   buildRunChrome(panel);
-  if (panel.previousElementSibling !== pre) {
-    pre.after(panel);
+  // Keep the turtle stage (when present) between the code and its output.
+  const stagePanel = document.querySelector(`.turtle-stage[data-stage-for="${runId}"]`);
+  const anchor = stagePanel?.previousElementSibling === pre ? stagePanel : pre;
+  if (panel.previousElementSibling !== anchor) {
+    anchor.after(panel);
   }
   return panel;
 }
@@ -257,6 +275,12 @@ export async function handleRunAction(pre) {
   const panel = ensureOutputPanel(pre);
   panel.replaceChildren();
   buildRunChrome(panel);
+  // Stage blocks draw instead of (as well as) printing: ensure the stage
+  // sits between code and output, and wipe the previous drawing now —
+  // the replay replaces it when this run's ops arrive.
+  const stage = isStageCodeBlock(pre);
+  const stagePanel = stage ? ensureStagePanel(pre) : null;
+  if (stagePanel) clearStage(stagePanel);
 
   // The worker reports the real "Loading Python runtime…" status on a cold
   // start; a prewarmed runtime goes straight to output, so stay neutral.
@@ -277,6 +301,7 @@ export async function handleRunAction(pre) {
   const handle = runner.runCode({
     lang,
     code,
+    stage,
     onStatus: (message) => panelStatus(panel, message),
     onOutput: (stream, text) => {
       sawOutput = true;
@@ -288,10 +313,22 @@ export async function handleRunAction(pre) {
       // A run that produced no output never cleared the status line
       // (only output chunks do), so drop it before the outcome meta.
       panelStatus(panel, null);
-      if (outcome.ok && !outcome.stopped && !sawOutput) {
+      // Stage runs draw instead of printing; a drawing with no stdout is
+      // not "no output" — the stage is right there showing it.
+      if (outcome.ok && !outcome.stopped && !sawOutput && !stage) {
         appendRunEmptyNote(panel);
       }
       appendRunMeta(panel, outcome);
+      if (stagePanel && outcome.ops?.length) {
+        playTurtleOps(stagePanel, outcome.ops);
+        if (outcome.ops.length >= 10000) {
+          appendRunOutput(
+            panel,
+            "stderr",
+            "Drawing stopped at the 10,000-operation limit.\n",
+          );
+        }
+      }
     },
   });
   activeSessions.set(runId, handle);
@@ -308,12 +345,278 @@ export function discardRunPanel(runId) {
   document
     .querySelectorAll(`.code-run-output[data-run-for="${runId}"]`)
     .forEach((panel) => panel.remove());
+  document
+    .querySelectorAll(`.turtle-stage[data-stage-for="${runId}"]`)
+    .forEach((panel) => {
+      cancelTurtleReplay(panel);
+      panel.remove();
+    });
 }
 
 /** Stop every active session (full re-renders leave nothing to write to). */
 export function discardAllRunSessions() {
   for (const handle of activeSessions.values()) handle.stop();
   activeSessions.clear();
+}
+
+// ---- Turtle stage ----
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const STAGE_VIEWBOX = "-320 -200 640 400";
+const TURTLE_REPLAY_BUDGET_MS = 4000;
+
+function cancelTurtleReplay(panel) {
+  for (const timer of panel._turtleTimers ?? []) clearTimeout(timer);
+  panel._turtleTimers = [];
+}
+
+function clearStage(panel) {
+  if (!panel) return;
+  cancelTurtleReplay(panel);
+  panel.querySelector(".turtle-drawings")?.replaceChildren();
+  panel.classList.remove("has-drawing");
+}
+
+/**
+ * Find or create the drawing stage for this pre, inserted right after
+ * it (before the run-output panel). Segments are SVG paths, so a
+ * finished drawing survives the presentation popup's cloneNode
+ * transfer and prints — unlike a canvas bitmap.
+ * @param {HTMLElement} pre
+ * @returns {HTMLElement}
+ */
+export function ensureStagePanel(pre) {
+  const runId = ensureRunId(pre);
+  let panel = document.querySelector(`.turtle-stage[data-stage-for="${runId}"]`);
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.className = "turtle-stage";
+    panel.setAttribute("data-stage-for", runId);
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Drawing stage");
+
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", STAGE_VIEWBOX);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Turtle drawing");
+    // Dashed axes through the origin so goto(x, y) has a home reference.
+    const origin = document.createElementNS(SVG_NS, "g");
+    origin.classList.add("turtle-origin");
+    origin.setAttribute("stroke", "currentColor");
+    origin.setAttribute("stroke-width", "1");
+    origin.setAttribute("stroke-dasharray", "3 5");
+    origin.setAttribute("opacity", "0.4");
+    for (const d of ["M -320 0 H 320", "M 0 -200 V 200"]) {
+      const axis = document.createElementNS(SVG_NS, "path");
+      axis.setAttribute("d", d);
+      axis.setAttribute("fill", "none");
+      origin.appendChild(axis);
+    }
+    const drawings = document.createElementNS(SVG_NS, "g");
+    drawings.classList.add("turtle-drawings");
+    svg.append(origin, drawings);
+
+    const hint = document.createElement("p");
+    hint.className = "turtle-stage__hint";
+    hint.textContent = "Press Run to draw.";
+    panel.append(svg, hint);
+  }
+  if (panel.previousElementSibling !== pre) {
+    pre.after(panel);
+  }
+  return panel;
+}
+
+function round2(value) {
+  const rounded = Math.round(value * 100) / 100;
+  return rounded === 0 ? 0 : rounded; // normalize -0 from trig round-trips
+}
+
+/**
+ * Reduce recorded turtle ops to a replay timeline: drawable segments
+ * (with the delay before each, scaled by distance/speed) and pauses
+ * for turns and pen-up travel. Pose starts at the origin facing east;
+ * turtle's y-up coordinates map to SVG's y-down by negation.
+ * @param {unknown[]} ops - [name, ...args] tuples from the worker stub
+ * @returns {Array<object>} timeline events
+ */
+export function computeTurtleTimeline(ops) {
+  const events = [];
+  let x = 0;
+  let y = 0;
+  let heading = 0; // degrees, mathematical (CCW positive, east = 0)
+  let pen = true;
+  let stroke = "currentColor";
+  let width = 2;
+  let speed = 1;
+  let segmentCount = 0;
+
+  const moveDuration = (dist) =>
+    Math.min(Math.max(Math.abs(dist) * 1.4, 24), 420) / speed;
+  const turnDuration = (angle) => Math.min(Math.abs(angle) * 0.9, 360) / speed;
+
+  function travelTo(nx, ny) {
+    const dist = Math.hypot(nx - x, ny - y);
+    if (dist > 0) {
+      if (pen) {
+        // Cap at push time, not loop-top: later ops (a clear) must still
+        // process so the count can reset and drawing can resume.
+        if (segmentCount <= 10000) {
+          segmentCount += 1;
+          events.push({
+            x1: round2(x),
+            y1: round2(y),
+            x2: round2(nx),
+            y2: round2(ny),
+            stroke,
+            width,
+            durationMs: moveDuration(dist),
+          });
+        }
+      } else {
+        events.push({ pause: true, durationMs: moveDuration(dist) });
+      }
+    }
+    x = nx;
+    y = ny;
+  }
+
+  for (const op of Array.isArray(ops) ? ops : []) {
+    if (!Array.isArray(op)) continue;
+    const [name, a, b, c, d] = op;
+    const rad = (deg) => (deg * Math.PI) / 180;
+    switch (name) {
+      case "forward": {
+        const d = Number(a) || 0;
+        travelTo(x + Math.cos(rad(heading)) * d, y - Math.sin(rad(heading)) * d);
+        break;
+      }
+      case "back": {
+        const d = Number(a) || 0;
+        travelTo(x - Math.cos(rad(heading)) * d, y + Math.sin(rad(heading)) * d);
+        break;
+      }
+      case "right":
+        heading -= Number(a) || 0;
+        events.push({ pause: true, durationMs: turnDuration(Number(a) || 0) });
+        break;
+      case "left":
+        heading += Number(a) || 0;
+        events.push({ pause: true, durationMs: turnDuration(Number(a) || 0) });
+        break;
+      case "penup":
+        pen = false;
+        break;
+      case "pendown":
+        pen = true;
+        break;
+      case "color":
+        if (typeof a === "string" && a) stroke = a;
+        break;
+      case "width": {
+        const w = Number(a);
+        if (Number.isFinite(w) && w > 0) width = w;
+        break;
+      }
+      case "goto":
+        travelTo(Number(a) || 0, -(Number(b) || 0));
+        break;
+      case "home":
+        travelTo(0, 0);
+        heading = 0;
+        break;
+      case "dot":
+        events.push({
+          dot: {
+            cx: round2(Number(a) || 0),
+            cy: round2(-(Number(b) || 0)),
+            r: round2(Math.max((Number(c) || 2) / 2, 0.5)),
+            fill: typeof d === "string" && d ? d : "currentColor",
+          },
+          durationMs: Math.round(40 / speed),
+        });
+        break;
+      case "clear":
+        // Turtle semantics: the picture goes, the turtle stays put.
+        events.length = 0;
+        segmentCount = 0;
+        break;
+      case "speed": {
+        const s = Number(a);
+        if (Number.isFinite(s) && s > 0) speed = Math.min(Math.max(s, 0.25), 4);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  // Bound the whole replay: the natural durations sum to ~11s for the
+  // shipped spiral, which reads as broken in a classroom. Scale every
+  // duration down proportionally so even huge drawings finish in budget.
+  const totalMs = events.reduce((sum, event) => sum + event.durationMs, 0);
+  if (totalMs > TURTLE_REPLAY_BUDGET_MS) {
+    const scale = TURTLE_REPLAY_BUDGET_MS / totalMs;
+    for (const event of events) {
+      // Floor, not round: per-event rounding could sum past the budget.
+      event.durationMs = Math.floor(event.durationMs * scale);
+    }
+  }
+  return events;
+}
+
+/**
+ * Replay recorded ops onto the stage as SVG segments, each appearing
+ * after its timeline delay. A new replay cancels the previous one.
+ * @param {HTMLElement} panel - from ensureStagePanel
+ * @param {unknown[]} ops
+ */
+export function playTurtleOps(panel, ops) {
+  if (!panel) return;
+  const layer = panel.querySelector(".turtle-drawings");
+  if (!layer) return;
+  cancelTurtleReplay(panel);
+  layer.replaceChildren();
+  panel.classList.remove("has-drawing");
+
+  const reduceMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let delay = 0;
+  for (const event of computeTurtleTimeline(ops)) {
+    if (event.pause) {
+      delay += event.durationMs;
+      continue;
+    }
+    if (event.dot) {
+      const drawDot = () => {
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("cx", String(event.dot.cx));
+        circle.setAttribute("cy", String(event.dot.cy));
+        circle.setAttribute("r", String(event.dot.r));
+        circle.setAttribute("fill", event.dot.fill);
+        layer.appendChild(circle);
+        panel.classList.add("has-drawing");
+      };
+      if (reduceMotion) drawDot();
+      else panel._turtleTimers.push(setTimeout(drawDot, delay));
+      delay += event.durationMs;
+      continue;
+    }
+    const draw = () => {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", `M ${event.x1} ${event.y1} L ${event.x2} ${event.y2}`);
+      path.setAttribute("stroke", event.stroke);
+      path.setAttribute("stroke-width", String(event.width));
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("fill", "none");
+      layer.appendChild(path);
+      panel.classList.add("has-drawing");
+    };
+    if (reduceMotion) draw();
+    else panel._turtleTimers.push(setTimeout(draw, delay));
+    delay += event.durationMs;
+  }
 }
 
 export function createRunButton() {
@@ -592,7 +895,11 @@ export function createEditButton(pre) {
 // Pure DOM transforms exported for unit testing.
 export const __test = {
   isRunnableCodeBlock,
+  isStageCodeBlock,
   ensureOutputPanel,
+  ensureStagePanel,
+  computeTurtleTimeline,
+  playTurtleOps,
   appendRunOutput,
   panelStatus,
   appendRunMeta,

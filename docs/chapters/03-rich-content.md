@@ -37,6 +37,20 @@ REPL transcripts run too: the `>>>` prompts (and the shown output) are stripped,
 Hello, CoursebookMD!
 ```
 
+### Drawing with turtle (stage blocks)
+
+A `python` block marked `stage` (instead of `run`) draws instead of only printing: it gets the same Run and Edit buttons, plus a drawing stage under the code. The stage provides a small turtle API directly — no import needed, but `import turtle` works too: `forward(n)`, `back(n)`, `left(deg)`, `right(deg)`, `penup()`, `pendown()`, `color(name)`, `width(n)`, `goto(x, y)`, `home()`, `clear()`, `speed(n)`, `circle(r)`, and `dot(size, color)`. The turtle starts at the center of the stage facing right, one unit is one stage unit (the stage spans x −320…320, y −200…200, y up), and pressing Run animates the drawing line by line. Edit the numbers and run again to redraw; anything the program prints still appears in the output panel below the stage, and if the program fails, whatever was drawn up to the failure stays.
+
+Standard turtle code runs as-is: bare functions, `import turtle`, `from turtle import *`, and `Turtle()` objects all drive the same stage (a placeholder `Screen` is provided for programs that create one). Not provided: fills such as `begin_fill`/`end_fill`, and stamping. Drawings are also live-only: the HTML and PDF exports ship the code and Run button, and the drawing appears only when the exported viewer runs it. In presentation mode the projector window shows the stage as it was when its content was last sent, so run a demonstration before presenting it.
+
+```python stage
+for i in range(60):
+    forward(i * 3)
+    right(59)
+```
+
+Change 59 to 58 or 60 and run again — only one of them closes into a near-perfect polygon. Combine `penup()` with `goto(x, y)` to draw disconnected shapes, and `color("red")` or `width(3)` to restyle the lines that follow.
+
 ## Math with KaTeX
 
 Math is written in LaTeX notation between dollar signs, and KaTeX renders it in the page. Inline math uses single dollar signs and stays inside the sentence: writing `$E = mc^2$` renders $E = mc^2$.
