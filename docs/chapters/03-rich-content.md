@@ -49,9 +49,9 @@ For an exercise students should modify, omit `stdin=`: the block stays editable,
 
 ### Drawing with turtle (stage blocks)
 
-A `python` block marked `stage` (instead of `run`) draws instead of only printing: same Run and Edit buttons, plus a drawing stage under the code. A small turtle API is available directly, no import needed (though `import turtle` works): `forward(n)`, `back(n)`, `left(deg)`, `right(deg)`, `penup()`, `pendown()`, `color(name)`, `width(n)`, `goto(x, y)`, `home()`, `clear()`, `speed(n)`, `circle(r)`, `dot(size, color)`. The turtle starts centered, facing right, with y up (the stage spans x −320…320, y −200…200). Run animates the drawing line by line; edit the numbers and run again to redraw. Printed output still appears below the stage, and a failed program keeps whatever it drew.
+A `python` block marked `stage` (instead of `run`) draws under the code instead of only printing, keeping the same Run and Edit buttons. The turtle API works without an import (`import turtle` also works): `forward(n)`, `left(deg)`, and more. It starts centered facing right, y up; Run animates line by line, and printed output still appears below the stage. Edit the numbers and run again to redraw; a failed program keeps what it drew.
 
-Standard turtle code runs as-is: bare functions, `import turtle`, `from turtle import *`, and `Turtle()` objects all drive the same stage (a placeholder `Screen` is provided). Fills (`begin_fill`/`end_fill`) and stamping are not supported. Drawings are live-only: HTML and PDF exports ship the code and Run button, and the drawing appears when the exported viewer runs it. In presentation mode the projector shows the stage as it was last sent, so run a demonstration before presenting.
+Standard turtle code runs as-is (bare functions, `import turtle`, `from turtle import *`, `Turtle()` objects; a placeholder `Screen` is provided). Fills and stamping are not supported. Drawings are live-only: exports ship the code and Run button, and presentation shows the stage as last sent, so run a demonstration before presenting.
 
 ```python stage
 for i in range(60):
