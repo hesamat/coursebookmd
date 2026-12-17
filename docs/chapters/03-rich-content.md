@@ -13,7 +13,7 @@ def greet(name):
 print(greet("CoursebookMD"))
 ```
 
-Each code block gets a **Copy** button in the top-right corner. Fenced `python` and `javascript` blocks can also be made **runnable** by adding `run` to the fence info string: the marked block gets a **Run** button next to Copy, and the code runs entirely in your browser — nothing is sent anywhere. The Python runtime (about 10 MB) loads quietly in the background while you read, so the first run is ready when you are; `input()` is not supported in the browser runner. Keep blocks that need files, packages, or the surrounding page non-runnable.
+Each code block gets a **Copy** button in the top-right corner. Fenced `python` and `javascript` blocks can also be made **runnable** by adding `run` to the fence info string: the marked block gets a **Run** button next to Copy, and the code runs entirely in your browser — nothing is sent anywhere. The Python runtime (about 10 MB) loads quietly in the background while you read, so the first run is ready when you are. Keep blocks that need files, packages, or the surrounding page non-runnable.
 
 ```javascript
 function toggleTheme() {
@@ -37,11 +37,21 @@ REPL transcripts run too: the `>>>` prompts (and the shown output) are stripped,
 Hello, CoursebookMD!
 ```
 
+Programs that call `input()` (or JavaScript `prompt()`) take their answers from a **Provided input** strip at the top of the code block: the lines you supply are fed to the program in order when you press Run. This is not live typing, and running out of lines ends the program with the usual `EOFError`. The output header reports how many lines were used. An author can seed the panel with a `stdin="…"` fence option, using `\n` between lines; a seeded block is a fixed worked example, so its code has no Edit button (the seed always matches the code), but the input lines themselves stay editable. The strip starts collapsed to its “Provided input” summary bar and expands when you click it:
+
+```python run stdin="Ada\n42"
+name = input("What's your name? ")
+age = int(input("How old are you? "))
+print(f"Hello, {name}. You'll be {age + 1} next year.")
+```
+
+For an exercise students should modify, omit `stdin=`: the block stays editable, and the first Run click reveals the empty input panel instead of executing. Enter the lines, then press Run again. Lines are bound to the exact code they were entered for; editing the code clears them and asks again, so yesterday’s answers are never fed to today’s program.
+
 ### Drawing with turtle (stage blocks)
 
-A `python` block marked `stage` (instead of `run`) draws instead of only printing: it gets the same Run and Edit buttons, plus a drawing stage under the code. The stage provides a small turtle API directly — no import needed, but `import turtle` works too: `forward(n)`, `back(n)`, `left(deg)`, `right(deg)`, `penup()`, `pendown()`, `color(name)`, `width(n)`, `goto(x, y)`, `home()`, `clear()`, `speed(n)`, `circle(r)`, and `dot(size, color)`. The turtle starts at the center of the stage facing right, one unit is one stage unit (the stage spans x −320…320, y −200…200, y up), and pressing Run animates the drawing line by line. Edit the numbers and run again to redraw; anything the program prints still appears in the output panel below the stage, and if the program fails, whatever was drawn up to the failure stays.
+A `python` block marked `stage` (instead of `run`) draws instead of only printing: same Run and Edit buttons, plus a drawing stage under the code. A small turtle API is available directly, no import needed (though `import turtle` works): `forward(n)`, `back(n)`, `left(deg)`, `right(deg)`, `penup()`, `pendown()`, `color(name)`, `width(n)`, `goto(x, y)`, `home()`, `clear()`, `speed(n)`, `circle(r)`, `dot(size, color)`. The turtle starts centered, facing right, with y up (the stage spans x −320…320, y −200…200). Run animates the drawing line by line; edit the numbers and run again to redraw. Printed output still appears below the stage, and a failed program keeps whatever it drew.
 
-Standard turtle code runs as-is: bare functions, `import turtle`, `from turtle import *`, and `Turtle()` objects all drive the same stage (a placeholder `Screen` is provided for programs that create one). Not provided: fills such as `begin_fill`/`end_fill`, and stamping. Drawings are also live-only: the HTML and PDF exports ship the code and Run button, and the drawing appears only when the exported viewer runs it. In presentation mode the projector window shows the stage as it was when its content was last sent, so run a demonstration before presenting it.
+Standard turtle code runs as-is: bare functions, `import turtle`, `from turtle import *`, and `Turtle()` objects all drive the same stage (a placeholder `Screen` is provided). Fills (`begin_fill`/`end_fill`) and stamping are not supported. Drawings are live-only: HTML and PDF exports ship the code and Run button, and the drawing appears when the exported viewer runs it. In presentation mode the projector shows the stage as it was last sent, so run a demonstration before presenting.
 
 ```python stage
 for i in range(60):

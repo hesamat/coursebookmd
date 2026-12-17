@@ -21,8 +21,8 @@ test.describe("Runnable code blocks", () => {
     const section = await openRichContent(page);
 
     await expect(section.locator('pre[data-lang="python"] .code-run-button')).toHaveCount(
-      3,
-    ); // greet, REPL transcript, and the turtle stage example
+      4,
+    ); // greet, REPL transcript, seeded input example, and the turtle stage example
     await expect(
       section.locator('pre[data-lang="javascript"] .code-run-button'),
     ).toHaveCount(1); // the reduce example
@@ -218,6 +218,66 @@ test.describe("Runnable code blocks", () => {
     expect(text).not.toContain(">>>");
     // The transcript's shown output line is dropped, not executed or echoed.
     expect(text).not.toContain("Hello, CoursebookMD!");
+  });
+
+  test("seeded input block shows provided input, has no edit button, and runs", async ({
+    page,
+  }) => {
+    // Same network-free stub as the python test above.
+    const stubBody = `
+      function makeRuntime() {
+        let write = () => {};
+        return {
+          setStdout: ({ batched }) => { write = batched; },
+          setStderr: () => {},
+          setStdin: () => {},
+          runPythonAsync: async (source) => {
+            write(source);
+            return undefined;
+          },
+          globals: { set: () => {} },
+          runPython: () => "None",
+        };
+      }
+    `;
+    await page.route("https://cdn.jsdelivr.net/pyodide/**", async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/pyodide.js")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nself.loadPyodide = async () => makeRuntime();`,
+        });
+        return;
+      }
+      if (url.endsWith("/pyodide.mjs")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nexport async function loadPyodide() { return makeRuntime(); }`,
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, body: "" });
+    });
+
+    const section = await openRichContent(page);
+    const pre = section.locator("pre", { hasText: "age + 1" });
+    // Seeded = fixed worked example: Run stays, Edit goes away, and the
+    // Provided input panel is visible with the author's lines prefilled.
+    await expect(pre.locator(".code-edit-button")).toHaveCount(0);
+    await expect(pre.locator(".code-run-button")).toHaveCount(1);
+    const inputPanel = section.locator(".code-input-panel");
+    await expect(inputPanel).toBeVisible();
+    // Collapsed by default: the summary bar shows, the field is hidden
+    // until the reader expands it to modify the lines.
+    await expect(inputPanel.locator(".input-toggle")).toContainText("2 lines");
+    await expect(inputPanel.locator(".code-input-area")).toBeHidden();
+    await inputPanel.locator(".input-toggle").click();
+    await expect(inputPanel.locator(".code-input-area")).toBeVisible();
+    await expect(inputPanel.locator(".code-input-area")).toHaveValue("Ada\n42");
+
+    await pre.locator(".code-run-button").click();
+    const panel = page.locator(".code-run-output[data-run-for]");
+    await expect(panel).toContainText("Done in", { timeout: 20000 });
   });
 
   test("output panel survives an unrelated prose edit above it", async ({ page }) => {

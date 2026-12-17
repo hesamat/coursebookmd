@@ -7,11 +7,11 @@
  * worker-only globals are reached through `self` — also so ESLint's
  * no-undef stays quiet about the dynamically loaded `loadPyodide`.
  *
- * Main → worker: { type: "run", id, lang, code, pyodideUrl, stage? }
+ * Main → worker: { type: "run", id, lang, code, pyodideUrl, stage?, stdinLines? }
  *                { type: "warm", id, pyodideUrl }
  * Worker → main: { type: "status", id, message }
  *                { type: "output", id, stream: "stdout"|"stderr", text }
- *                { type: "done", id, ok, durationMs, ops? }  // turtle ops when stage
+ *                { type: "done", id, ok, durationMs, ops?, stdinConsumed?, stdinTotal?, stdinExhausted? }
  *                { type: "warm-ok"|"warm-failed", id }
  *
  * A resident worker (one that received "warm") keeps the interpreter loaded
@@ -28,6 +28,20 @@ let outputBudget = MAX_OUTPUT_CHARS;
 let resident = false;
 let pyodide = null;
 let pyodideReady = null;
+// Per-run stdin queue (lines supplied up front by the reader/author).
+// input()/prompt() consume in order; running out reads as EOF, exactly
+// like a real terminal at end-of-file.
+let activeStdinLines = [];
+let activeStdinIndex = 0;
+let activeStdinExhausted = false;
+
+function nextStdinLine() {
+  if (activeStdinIndex < activeStdinLines.length) {
+    return activeStdinLines[activeStdinIndex++];
+  }
+  activeStdinExhausted = true;
+  return undefined;
+}
 
 function post(message) {
   self.postMessage(message);
@@ -70,10 +84,22 @@ async function runJavaScript(id, code) {
       emitOutput(id, stream, `${args.map(formatJsValue).join(" ")}\n`);
     };
   }
+  // prompt() does not exist in a worker; shim it from the same stdin
+  // queue Python uses, echoing prompt + answer like a terminal would.
+  const hadPrompt = "prompt" in globalThis;
+  const originalPrompt = globalThis.prompt;
+  globalThis.prompt = (message) => {
+    const line = nextStdinLine();
+    if (line === undefined) return null;
+    emitOutput(id, "stdout", `${message ?? ""}${line}\n`);
+    return line;
+  };
   try {
     // Body of an async function: top-level await and return work naturally.
     await new AsyncFunction(code)();
   } finally {
+    if (hadPrompt) globalThis.prompt = originalPrompt;
+    else delete globalThis.prompt;
     for (const method of Object.keys(original)) {
       console[method] = original[method];
     }
@@ -290,18 +316,33 @@ async function collectTurtleOps(py, globals) {
   }
 }
 
+// Echo stub for provided stdin, executed separately ahead of the user
+// source (so user traceback line numbers do not shift) only when the run
+// carries input lines. It shadows `input` in the run namespace: the
+// original builtin reads the queued line first, then prompt + answer are
+// written as one stdout line so the transcript reads like a terminal.
+const INPUT_ECHO_STUB = `
+import builtins as _coursebook_builtins
+import sys as _coursebook_sys
+_coursebook_orig_input = _coursebook_builtins.input
+def input(prompt=""):
+    _coursebook_line = _coursebook_orig_input()
+    _coursebook_sys.stdout.write(str(prompt) + _coursebook_line + "\\n")
+    _coursebook_sys.stdout.flush()
+    return _coursebook_line
+`;
+
 async function runPython(id, code, pyodideUrl, stage = false) {
   const py = await ensurePyodide(id, pyodideUrl);
   py.setStdout({ batched: (text) => emitOutput(id, "stdout", `${text}\n`) });
   py.setStderr({ batched: (text) => emitOutput(id, "stderr", `${text}\n`) });
-  py.setStdin({
-    stdin: () => {
-      throw new Error("input() is not supported in the browser code runner");
-    },
-  });
+  py.setStdin({ stdin: () => nextStdinLine() });
 
   let globals = null;
   if (resident) globals = freshNamespace(py);
+  if (activeStdinLines.length > 0) {
+    await py.runPythonAsync(INPUT_ECHO_STUB, globals ? { globals } : undefined);
+  }
   const source = stage
     ? `${TURTLE_STUB}\n${stripReplPrompts(code)}`
     : stripReplPrompts(code);
@@ -362,9 +403,12 @@ self.onmessage = async (event) => {
   }
 
   if (msg.type !== "run") return;
-  const { id, lang, code, pyodideUrl, stage } = msg;
+  const { id, lang, code, pyodideUrl, stage, stdinLines } = msg;
 
   outputBudget = MAX_OUTPUT_CHARS;
+  activeStdinLines = Array.isArray(stdinLines) ? stdinLines.map(String) : [];
+  activeStdinIndex = 0;
+  activeStdinExhausted = false;
   const startedAt = performance.now();
   let ok = true;
   let stageOps = [];
@@ -392,6 +436,13 @@ self.onmessage = async (event) => {
       ok,
       durationMs: Math.round(performance.now() - startedAt),
       ...(stageOps.length > 0 ? { ops: stageOps } : {}),
+      ...(activeStdinLines.length > 0 || activeStdinExhausted
+        ? {
+            stdinConsumed: activeStdinIndex,
+            stdinTotal: activeStdinLines.length,
+            stdinExhausted: activeStdinExhausted,
+          }
+        : {}),
     });
   }
 };

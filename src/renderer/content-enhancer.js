@@ -18,8 +18,10 @@ import {
   createRunButton,
   currentCodeSource,
   enterEditMode,
+  ensureInputPanel,
   ensureStagePanel,
   exitEditMode,
+  hasStdinSeed,
   isEditing,
   isRunnableCodeBlock,
   isStageCodeBlock,
@@ -214,11 +216,15 @@ async function highlightCodeBlocks(rootEl, { dualTheme = false } = {}) {
       const existingCopyBtn = pre.querySelector(".code-copy-button");
       const existingRunBtn = pre.querySelector(".code-run-button");
       const existingEditBtn = pre.querySelector(".code-edit-button");
+      // The provided-input strip lives inside the card (first child);
+      // carry it over so its lines/state survive a theme re-highlight.
+      const existingInputPanel = pre.querySelector(":scope > .code-input-panel");
       const editingDraft = isEditing(pre) ? currentCodeSource(pre) : null;
       // Close the old session so its pending highlight timer dies with the
       // replaced pre; the draft re-opens on the new one below.
       if (editingDraft !== null) exitEditMode(pre);
       pre.replaceWith(newPre);
+      if (existingInputPanel) newPre.prepend(existingInputPanel);
       if (existingCopyBtn) {
         newPre.classList.add("has-copy-button");
         newPre.appendChild(existingCopyBtn);
@@ -411,16 +417,23 @@ function addCopyButtonsToCodeBlocks(rootEl) {
     pre.classList.add("has-copy-button");
     pre.appendChild(createCopyButton());
     // Runnable blocks (python/javascript) also get run and edit buttons.
+    // Seeded blocks are fixed worked examples: no edit button, because
+    // the author's example input is paired with the pristine code.
     if (isRunnableCodeBlock(pre)) {
       pre.classList.add("has-run-button");
       if (!pre.querySelector(".code-run-button")) {
         pre.appendChild(createRunButton());
       }
-      pre.classList.add("has-edit-button");
-      if (!pre.querySelector(".code-edit-button")) {
-        pre.appendChild(createEditButton(pre));
+      if (!hasStdinSeed(pre)) {
+        pre.classList.add("has-edit-button");
+        if (!pre.querySelector(".code-edit-button")) {
+          pre.appendChild(createEditButton(pre));
+        }
       }
     }
+    // Seeded blocks show their provided-input panel up front, like the
+    // turtle stage below; unseeded input blocks reveal it on first Run.
+    if (hasStdinSeed(pre) && isRunnableCodeBlock(pre)) ensureInputPanel(pre);
     // Turtle stage blocks also get their drawing surface under the code.
     if (isStageCodeBlock(pre)) ensureStagePanel(pre);
   }
