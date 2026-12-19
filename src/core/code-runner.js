@@ -78,6 +78,13 @@ function attachRouter(entry) {
         ok: msg.ok,
         durationMs: msg.durationMs,
         ...(Array.isArray(msg.ops) && msg.ops.length > 0 ? { ops: msg.ops } : {}),
+        ...(typeof msg.stdinTotal === "number"
+          ? {
+              stdinConsumed: msg.stdinConsumed ?? 0,
+              stdinTotal: msg.stdinTotal,
+              stdinExhausted: msg.stdinExhausted === true,
+            }
+          : {}),
       });
     }
   };
@@ -118,12 +125,22 @@ export function warmPython() {
  * @param {string} opts.code
  * @param {boolean} [opts.stage] - turtle stage run: the worker prepends the
  *   turtle stub and returns recorded drawing ops on the outcome
+ * @param {string[]} [opts.stdinLines] - provided input lines served to
+ *   input()/prompt() in order; running out reads as EOF
  * @param {(message: string) => void} [opts.onStatus]
  * @param {(stream: "stdout"|"stderr", text: string) => void} [opts.onOutput]
- * @param {(outcome: {ok: boolean, stopped?: boolean, durationMs?: number, ops?: unknown[]}) => void} [opts.onDone]
+ * @param {(outcome: {ok: boolean, stopped?: boolean, durationMs?: number, ops?: unknown[], stdinConsumed?: number, stdinTotal?: number, stdinExhausted?: boolean}) => void} [opts.onDone]
  * @returns {{ stop: () => void }}
  */
-export function runCode({ lang, code, stage = false, onStatus, onOutput, onDone }) {
+export function runCode({
+  lang,
+  code,
+  stage = false,
+  stdinLines = [],
+  onStatus,
+  onOutput,
+  onDone,
+}) {
   const id = nextRunId();
   let entry;
 
@@ -154,7 +171,15 @@ export function runCode({ lang, code, stage = false, onStatus, onOutput, onDone 
   };
   entry.sessions.set(id, session);
 
-  worker.postMessage({ type: "run", id, lang, code, pyodideUrl: PYODIDE_URL, stage });
+  worker.postMessage({
+    type: "run",
+    id,
+    lang,
+    code,
+    pyodideUrl: PYODIDE_URL,
+    stage,
+    stdinLines,
+  });
 
   return {
     stop() {

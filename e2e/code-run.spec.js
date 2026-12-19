@@ -21,8 +21,8 @@ test.describe("Runnable code blocks", () => {
     const section = await openRichContent(page);
 
     await expect(section.locator('pre[data-lang="python"] .code-run-button')).toHaveCount(
-      3,
-    ); // greet, REPL transcript, and the turtle stage example
+      4,
+    ); // greet, REPL transcript, seeded input example, and the turtle stage example
     await expect(
       section.locator('pre[data-lang="javascript"] .code-run-button'),
     ).toHaveCount(1); // the reduce example
@@ -218,6 +218,90 @@ test.describe("Runnable code blocks", () => {
     expect(text).not.toContain(">>>");
     // The transcript's shown output line is dropped, not executed or echoed.
     expect(text).not.toContain("Hello, CoursebookMD!");
+  });
+
+  test("seeded input block shows provided input, has no edit button, and runs", async ({
+    page,
+  }) => {
+    // Same network-free stub as the python test above, but the runtime
+    // actually consumes the stdin queue the worker registered: one read per
+    // input() in the source, EOF when the queue runs out. That way a broken
+    // queue, wrong ordering, or missing exhaustion still fails this test.
+    const stubBody = `
+      function makeRuntime() {
+        let write = () => {};
+        let readLine = () => undefined;
+        return {
+          setStdout: ({ batched }) => { write = batched; },
+          setStderr: () => {},
+          setStdin: ({ stdin }) => { readLine = stdin; },
+          runPythonAsync: async (source) => {
+            // The echo stub only wraps input; the reads below still go
+            // through the real stdin queue.
+            if (source.includes("_coursebook_orig_input")) return undefined;
+            const reads = source.match(/\\binput\\s*\\(/g) || [];
+            for (let i = 0; i < reads.length; i++) {
+              const line = readLine();
+              if (line === undefined) {
+                throw new Error("EOFError: EOF when reading a line");
+              }
+              write("read " + (i + 1) + ": " + line + "\\n");
+            }
+            return undefined;
+          },
+          globals: { set: () => {} },
+          runPython: () => "None",
+        };
+      }
+    `;
+    await page.route("https://cdn.jsdelivr.net/pyodide/**", async (route) => {
+      const url = route.request().url();
+      if (url.endsWith("/pyodide.js")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nself.loadPyodide = async () => makeRuntime();`,
+        });
+        return;
+      }
+      if (url.endsWith("/pyodide.mjs")) {
+        await route.fulfill({
+          contentType: "text/javascript",
+          body: `${stubBody}\nexport async function loadPyodide() { return makeRuntime(); }`,
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, body: "" });
+    });
+
+    const section = await openRichContent(page);
+    const pre = section.locator("pre", { hasText: "age + 1" });
+    // Seeded = fixed worked example: Run stays, Edit goes away, and the
+    // Provided input panel is visible with the author's lines prefilled.
+    await expect(pre.locator(".code-edit-button")).toHaveCount(0);
+    await expect(pre.locator(".code-run-button")).toHaveCount(1);
+    const inputPanel = section.locator(".code-input-panel");
+    await expect(inputPanel).toBeVisible();
+    // Collapsed by default: the summary bar shows, the field is hidden
+    // until the reader expands it to modify the lines.
+    await expect(inputPanel.locator(".input-toggle")).toContainText("2 lines");
+    await expect(inputPanel.locator(".code-input-area")).toBeHidden();
+    await inputPanel.locator(".input-toggle").click();
+    await expect(inputPanel.locator(".code-input-area")).toBeVisible();
+    await expect(inputPanel.locator(".code-input-area")).toHaveValue("Ada\n42");
+
+    await pre.locator(".code-run-button").click();
+    const panel = page.locator(".code-run-output[data-run-for]");
+    // Ordered reads from the queue, then the accounting line.
+    await expect(panel).toContainText("read 1: Ada", { timeout: 20000 });
+    await expect(panel).toContainText("read 2: 42");
+    await expect(panel).toContainText("2 of 2 input lines used");
+
+    // Fewer lines than reads: the queue must run out and report it.
+    await inputPanel.locator(".code-input-area").fill("Ada");
+    await pre.locator(".code-run-button").click();
+    await expect(panel).toContainText("ran out of input (1/1 lines)", {
+      timeout: 20000,
+    });
   });
 
   test("output panel survives an unrelated prose edit above it", async ({ page }) => {

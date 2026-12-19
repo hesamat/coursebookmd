@@ -911,7 +911,9 @@ state.contentEl.addEventListener("click", async (event) => {
 // chapter's markdown is loaded in the editor).
 state.contentEl.addEventListener("click", (event) => {
   if (!state.editMode || !state.markdownEditor) return;
-  if (event.target.closest("a, button")) return;
+  // Form controls own their clicks: the caret belongs in the field, not
+  // in the Markdown editor.
+  if (event.target.closest("a, button, input, textarea, select")) return;
 
   const target = event.target.closest(SOURCE_TARGET_SELECTOR);
   if (!target) return;
@@ -993,11 +995,15 @@ function syncScrollHints() {
     // scrolling and mirrors it; marking the layer would paint the scroll
     // edge shadow mid-editor.
     if (el.closest(".code-edit-highlight")) continue;
-    const more = el.scrollWidth > el.clientWidth + 1;
+    // Code scrolls inside its <code> scrollport, not the <pre> itself:
+    // measuring the pre would never see the overflow the cue is for.
+    const scroller =
+      el.tagName === "PRE" ? (el.querySelector(":scope > code") ?? el) : el;
+    const more = scroller.scrollWidth > scroller.clientWidth + 1;
     updates.push([
       el,
       more,
-      more && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+      more && scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1,
     ]);
   }
   for (const [el, more, atEnd] of updates) {

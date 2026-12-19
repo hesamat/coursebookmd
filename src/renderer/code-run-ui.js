@@ -78,8 +78,9 @@ function languageOf(pre) {
  * A fenced block is runnable when its language is python or javascript and
  * the author opted in with `run` in the fence info string. Opt-in, not
  * opt-out: course code routinely needs things the browser sandbox cannot
- * provide (input(), files, packages), so a block only gets a Run button
- * when the author knows it works standalone.
+ * provide (files, packages, the page itself), so a block only gets a Run
+ * button when the author knows it works standalone. input()/prompt() are
+ * served from provided lines instead (see the input panel below).
  * @param {HTMLElement} pre
  * @returns {boolean}
  */
@@ -90,9 +91,19 @@ function languageOf(pre) {
  * @param {HTMLElement} pre
  * @returns {boolean}
  */
+// Fence flags with every key=value option (quoted or bare) removed, so
+// a seed like stdin="run" never reads as the run flag, and
+// run stdin="stage" never enables the turtle stage.
+function fenceFlags(pre) {
+  return (pre?.getAttribute("data-info") || "").replace(
+    /\b[\w-]+\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g,
+    " ",
+  );
+}
+
 export function isStageCodeBlock(pre) {
   if (!pre || pre.closest(".d2-diagram, .svg-diagram")) return false;
-  if (!/\bstage\b/.test(pre.getAttribute("data-info") || "")) return false;
+  if (!/\bstage\b/.test(fenceFlags(pre))) return false;
   if (normalizeCodeLanguage(languageOf(pre)) !== "python") return false;
   return currentCodeSource(pre).trim() !== "";
 }
@@ -100,14 +111,260 @@ export function isStageCodeBlock(pre) {
 export function isRunnableCodeBlock(pre) {
   if (isStageCodeBlock(pre)) return true;
   if (!pre || pre.closest(".d2-diagram, .svg-diagram")) return false;
-  const info = pre.getAttribute("data-info") || "";
-  if (!/\brun\b/.test(info)) return false;
+  if (!/\brun\b/.test(fenceFlags(pre))) return false;
   const source =
     pre.getAttribute("data-source") ??
     pre.querySelector(":scope > code")?.textContent ??
     "";
   if (source.trim() === "") return false;
   return RUNNABLE_LANGUAGES.has(normalizeCodeLanguage(languageOf(pre)));
+}
+
+// ---- Provided stdin ----
+
+/**
+ * Author-supplied example input from a `stdin="…"` fence option, with
+ * literal `\n` separating lines (the info string is a single line).
+ * Returns the lines, or null when the fence carries no seed. A seeded
+ * block is a fixed worked example: its code is not editable in place, so
+ * the seed can never be fed to a pasted-in replacement program.
+ * @param {HTMLElement} pre
+ * @returns {string[] | null}
+ */
+export function stdinSeedLines(pre) {
+  const info = pre?.getAttribute("data-info") || "";
+  const match = info.match(/\bstdin\s*=\s*(?:(["'])(.*?)\1|(\S+))/);
+  if (!match) return null;
+  const raw = match[2] ?? match[3] ?? "";
+  return raw.replace(/\\n/g, "\n").replace(/\\t/g, "\t").split("\n");
+}
+
+export function hasStdinSeed(pre) {
+  return stdinSeedLines(pre) !== null;
+}
+
+function pristineCodeSource(pre) {
+  return (
+    pre?.getAttribute("data-source") ??
+    pre?.querySelector(":scope > code")?.textContent ??
+    ""
+  );
+}
+
+/**
+ * Whether this source reads provided lines (python input()/stdin,
+ * javascript prompt()). Detection is only used to decide when to reveal
+ * the input panel — false positives just show an extra editable box,
+ * false negatives fall back to the seed/prompt-first flow on later runs.
+ */
+export function needsStdin(lang, code) {
+  if (!code) return false;
+  // Word-level, not call-level: aliases (`ask = input`), imports
+  // (`from builtins import input`, `from sys import stdin`) and direct
+  // reads (`stdin.readline()`, `open(0).readline()`) should still reveal
+  // the panel.
+  if (lang === "python") {
+    return (
+      /\binput\b/.test(code) || /\bstdin\b/.test(code) || /\bopen\(\s*0\b/.test(code)
+    );
+  }
+  if (lang === "javascript") return /\bprompt\b/.test(code);
+  return false;
+}
+
+function splitInputLines(value) {
+  return value === "" ? [] : value.split("\n");
+}
+
+// panel -> { sourceForLines: string | null, open: boolean }: the exact
+// source the panel's lines were provided for, plus disclosure state.
+// Lines never execute for a different source — a mismatch clears them
+// instead of warning-and-continuing. The field starts collapsed (a slim
+// summary bar under the code) and expands only on demand.
+const inputSessions = new WeakMap();
+
+// The panel's effective input lines. An empty textarea normally means no
+// lines, but a `stdin=""` seed deliberately provides one blank line and
+// must keep that meaning until the source changes.
+function inputLinesOf(panel) {
+  const value = panel?.querySelector(".code-input-area")?.value ?? "";
+  const state = panel ? inputSessions.get(panel) : null;
+  if (state?.blankSeed && value === "") return [""];
+  return splitInputLines(value);
+}
+
+// Grow the field to fit its lines via the rows attribute (CSS
+// max-height caps it, then it scrolls). Rows — unlike scrollHeight
+// sizing — also work when the section is enhanced while hidden. Also
+// refreshes the collapsed bar's line count.
+function sizeInputArea(panel) {
+  const area = panel?.querySelector(".code-input-area");
+  if (!area) return;
+  const count = inputLinesOf(panel).length;
+  area.setAttribute("rows", String(Math.max(count, 1)));
+  const countEl = panel.querySelector(".input-count");
+  if (countEl) countEl.textContent = count === 1 ? "1 line" : `${count} lines`;
+}
+
+function applyInputPanelOpen(panel, open) {
+  panel.classList.toggle("is-collapsed", !open);
+  panel.querySelector(".input-toggle")?.setAttribute("aria-expanded", String(open));
+}
+
+function initInputSession(panel, pre) {
+  let state = inputSessions.get(panel);
+  if (state) return state;
+  const area = panel.querySelector(".code-input-area");
+  const seed = pre ? stdinSeedLines(pre) : null;
+  const pristine = pre ? pristineCodeSource(pre) : "";
+  const seeded = seed !== null && currentCodeSource(pre) === pristine;
+  if (seeded && area) area.textContent = seed.join("\n");
+  state = {
+    sourceForLines: seeded ? pristine : null,
+    // stdin="" is one blank line, but the resulting empty textarea is
+    // indistinguishable from "no lines": remember the intent.
+    blankSeed: seeded && seed.length === 1 && seed[0] === "",
+    open: !panel.classList.contains("is-collapsed"),
+  };
+  inputSessions.set(panel, state);
+  area?.addEventListener("input", () => {
+    const state = inputSessions.get(panel);
+    // Answers typed after a code edit bind to the current source, so
+    // editing the code again clears them instead of leaving stale ones.
+    if (state && pre && state.sourceForLines === null) {
+      state.sourceForLines = currentCodeSource(pre);
+    }
+    sizeInputArea(panel);
+  });
+  panel.querySelector(".input-toggle")?.addEventListener("click", (event) => {
+    // Exported viewers also delegate this click on the container; without
+    // this the two handlers toggle twice and the disclosure never moves.
+    event.stopPropagation();
+    if (toggleInputPanel(panel)) {
+      panel.querySelector(".code-input-area")?.focus();
+    }
+  });
+  applyInputPanelOpen(panel, state.open);
+  return state;
+}
+
+/**
+ * Expand or collapse the provided-input field (the summary bar toggles
+ * it; the prompt-first gate expands it). Returns the new open state.
+ * @param {HTMLElement} panel
+ * @param {boolean} [open] - explicit target state; flips when omitted
+ */
+export function toggleInputPanel(panel, open) {
+  if (!panel) return false;
+  let state = inputSessions.get(panel);
+  if (!state) {
+    const runId = panel.getAttribute("data-run-for");
+    const pre =
+      panel.previousElementSibling?.tagName === "PRE"
+        ? panel.previousElementSibling
+        : document.querySelector(`pre[data-run-id="${runId}"]`);
+    state = initInputSession(panel, pre);
+  }
+  state.open = open ?? !state.open;
+  applyInputPanelOpen(panel, state.open);
+  if (state.open) sizeInputArea(panel);
+  return state.open;
+}
+
+/**
+ * Find or create the provided-input strip for this pre, as the first
+ * child inside the code card (its top strip, replacing the language
+ * badge row while present). Seeded blocks get the strip at enhance
+ * time, prefilled and collapsed; unseeded blocks get it on the
+ * prompt-first Run click, auto-expanded. The seed is loaded as the
+ * textarea's default text so it serializes into exports/clones.
+ * @param {HTMLElement} pre
+ */
+export function ensureInputPanel(pre) {
+  if (!pre) return null;
+  const runId = ensureRunId(pre);
+  let panel = document.querySelector(`.code-input-panel[data-run-for="${runId}"]`);
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.className = "code-input-panel is-collapsed";
+    panel.setAttribute("data-run-for", runId);
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", "Provided input");
+
+    const head = document.createElement("div");
+    head.className = "input-head";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "input-toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", `code-input-${runId}`);
+    const chevron = document.createElement("span");
+    chevron.className = "input-chevron";
+    chevron.setAttribute("aria-hidden", "true");
+    const chevronIcon = icon("chevron-down", { size: "sm" });
+    if (chevronIcon) chevron.appendChild(chevronIcon);
+    const label = document.createElement("span");
+    label.className = "input-label";
+    label.textContent = "Provided input";
+    const count = document.createElement("span");
+    count.className = "input-count";
+    toggle.append(chevron, label, count);
+    const hint = document.createElement("span");
+    hint.className = "input-hint";
+    hint.id = `code-input-hint-${runId}`;
+    hint.textContent =
+      normalizeCodeLanguage(languageOf(pre)) === "javascript"
+        ? "One line per prompt() call."
+        : "One line per input() call.";
+    head.append(toggle, hint);
+
+    const area = document.createElement("textarea");
+    area.className = "code-input-area";
+    area.id = `code-input-${runId}`;
+    area.setAttribute("aria-label", "Provided input lines");
+    area.setAttribute("rows", "1");
+    area.setAttribute("wrap", "off");
+    area.setAttribute("spellcheck", "false");
+    area.setAttribute("autocapitalize", "off");
+    area.setAttribute("autocomplete", "off");
+    area.setAttribute("autocorrect", "off");
+    area.setAttribute("aria-describedby", `code-input-hint-${runId}`);
+
+    panel.append(head, area);
+  }
+  // Shipped/cloned panels (HTML export, present window) arrive without
+  // session state: initialize the binding and listeners on first use.
+  initInputSession(panel, pre);
+  // The strip lives inside the code card, at the top, so it reads as
+  // part of the block rather than a detached form below it.
+  if (panel.parentElement !== pre || pre.firstElementChild !== panel) {
+    pre.prepend(panel);
+  }
+  sizeInputArea(panel);
+  return panel;
+}
+
+/**
+ * If the panel's lines were provided for a different source than
+ * `source`, clear them (and unbind) so they can never be fed to changed
+ * code. Returns "cleared" when that happened, otherwise null.
+ */
+function syncInputPanelToSource(panel, source) {
+  const state = panel ? inputSessions.get(panel) : null;
+  if (!state || state.sourceForLines === null) return null;
+  if (state.sourceForLines === source) return null;
+  const area = panel.querySelector(".code-input-area");
+  if (area) area.value = "";
+  state.sourceForLines = null;
+  state.blankSeed = false;
+  sizeInputArea(panel);
+  return "cleared";
+}
+
+function inputPanelFor(pre) {
+  const runId = pre?.getAttribute("data-run-id");
+  if (!runId) return null;
+  return document.querySelector(`.code-input-panel[data-run-for="${runId}"]`);
 }
 
 function setRunButtonRunning(button, running) {
@@ -124,7 +381,16 @@ function setRunButtonRunning(button, running) {
 function ensureRunId(pre) {
   let runId = pre.getAttribute("data-run-id");
   if (!runId) {
-    runId = `run-block-${++runCounter}`;
+    // Exported documents keep their run IDs while the viewer's counter
+    // restarts at zero: skip anything already in the document or a new
+    // block would take over another block's panels.
+    do {
+      runId = `run-block-${++runCounter}`;
+    } while (
+      document.querySelector(
+        `[data-run-id="${runId}"], [data-run-for="${runId}"], [data-stage-for="${runId}"]`,
+      )
+    );
     pre.setAttribute("data-run-id", runId);
   }
   return runId;
@@ -179,7 +445,9 @@ export function ensureOutputPanel(pre) {
     panel.setAttribute("aria-label", "Code output");
   }
   buildRunChrome(panel);
-  // Keep the turtle stage (when present) between the code and its output.
+  // Keep the turtle stage (when present) between the code and its
+  // output. (The input strip lives inside the code card, so it is not
+  // part of this sibling chain.)
   const stagePanel = document.querySelector(`.turtle-stage[data-stage-for="${runId}"]`);
   const anchor = stagePanel?.previousElementSibling === pre ? stagePanel : pre;
   if (panel.previousElementSibling !== anchor) {
@@ -238,18 +506,31 @@ function appendRunMeta(panel, outcome) {
   head.querySelector(".run-meta")?.remove();
   const meta = document.createElement("span");
   meta.className = `run-meta${outcome.ok ? "" : " run-meta-failed"}`;
+  let text;
   if (outcome.stopped) {
-    meta.textContent = "Stopped";
+    text = "Stopped";
   } else if (outcome.ok) {
-    meta.textContent =
+    text =
       outcome.durationMs != null && outcome.durationMs < 100
         ? "Done in <0.1s"
         : outcome.durationMs != null
           ? `Done in ${(outcome.durationMs / 1000).toFixed(1)}s`
           : "Done";
   } else {
-    meta.textContent = "Failed";
+    text = "Failed";
   }
+  // Provided-input accounting: how many of the supplied lines the
+  // program actually consumed (or that it ran out).
+  if (typeof outcome.stdinTotal === "number") {
+    const used = outcome.stdinConsumed ?? 0;
+    text +=
+      outcome.stdinExhausted && !outcome.ok
+        ? outcome.stdinTotal > 0
+          ? ` · ran out of input (${used}/${outcome.stdinTotal} lines)`
+          : " · ran out of input"
+        : ` · ${used} of ${outcome.stdinTotal} input lines used`;
+  }
+  meta.textContent = text;
   head.appendChild(meta);
 }
 
@@ -272,6 +553,49 @@ export async function handleRunAction(pre) {
   const lang = normalizeCodeLanguage(languageOf(pre));
   const code = currentCodeSource(pre);
   const button = pre.querySelector(".code-run-button");
+
+  // Provided stdin: seeded blocks execute immediately (their code is
+  // locked, so the seed always matches). Unseeded input blocks prompt
+  // first — the first Run click for a given source reveals the panel
+  // and binds its lines to that source instead of executing; changing
+  // the code clears and unbinds them (see syncInputPanelToSource).
+  let stdinLines = [];
+  if (hasStdinSeed(pre) || needsStdin(lang, code)) {
+    const inputPanel = ensureInputPanel(pre);
+    const state = inputSessions.get(inputPanel);
+    const cleared = syncInputPanelToSource(inputPanel, code);
+    if (state.sourceForLines !== code) {
+      state.sourceForLines = code;
+      const gatePanel = ensureOutputPanel(pre);
+      gatePanel.replaceChildren();
+      buildRunChrome(gatePanel);
+      if (isStageCodeBlock(pre)) clearStage(ensureStagePanel(pre));
+      panelStatus(
+        gatePanel,
+        cleared === "cleared"
+          ? "Code changed. Enter new input lines, then press Run again"
+          : "Enter the input lines, then press Run again",
+      );
+      toggleInputPanel(inputPanel, true);
+      inputPanel.querySelector(".code-input-area")?.focus();
+      return;
+    }
+    stdinLines = inputLinesOf(inputPanel);
+  } else {
+    // The code no longer reads input: keep a leftover panel only when
+    // its lines are still bound to this exact source (a program whose
+    // stdin read detection misses), otherwise it would mislead.
+    const leftover = inputPanelFor(pre);
+    const leftoverState = leftover ? inputSessions.get(leftover) : null;
+    const leftoverLines = leftover ? inputLinesOf(leftover) : [];
+    if (leftover && leftoverState?.sourceForLines === code && leftoverLines.length) {
+      stdinLines = leftoverLines;
+    } else if (leftover) {
+      inputSessions.delete(leftover);
+      leftover.remove();
+    }
+  }
+
   const panel = ensureOutputPanel(pre);
   panel.replaceChildren();
   buildRunChrome(panel);
@@ -302,6 +626,7 @@ export async function handleRunAction(pre) {
     lang,
     code,
     stage,
+    stdinLines,
     onStatus: (message) => panelStatus(panel, message),
     onOutput: (stream, text) => {
       sawOutput = true;
@@ -319,6 +644,22 @@ export async function handleRunAction(pre) {
         appendRunEmptyNote(panel);
       }
       appendRunMeta(panel, outcome);
+      if (outcome.stdinExhausted && !outcome.ok && !outcome.stopped) {
+        appendRunOutput(
+          panel,
+          "stderr",
+          "Ran out of provided input lines. Add one line per input() call and run again.\n",
+        );
+      }
+      if (outcome.stdinExhausted && !outcome.stopped && !outcome.stdinTotal) {
+        // The program read stdin in a way detection misses: offer the
+        // panel now, bound to this source, so lines can be entered and
+        // reused on the next run.
+        const inputPanel = ensureInputPanel(pre);
+        const state = inputSessions.get(inputPanel);
+        if (state) state.sourceForLines = code;
+        toggleInputPanel(inputPanel, true);
+      }
       if (stagePanel && outcome.ops?.length) {
         playTurtleOps(stagePanel, outcome.ops);
         if (outcome.ops.length >= 10000) {
@@ -349,6 +690,12 @@ export function discardRunPanel(runId) {
     .querySelectorAll(`.turtle-stage[data-stage-for="${runId}"]`)
     .forEach((panel) => {
       cancelTurtleReplay(panel);
+      panel.remove();
+    });
+  document
+    .querySelectorAll(`.code-input-panel[data-run-for="${runId}"]`)
+    .forEach((panel) => {
+      inputSessions.delete(panel);
       panel.remove();
     });
 }
@@ -786,6 +1133,9 @@ function wireEditArea(pre, session) {
       allowShrink: !GROW_ONLY_INPUT_TYPES.has(e.inputType),
     });
     scheduleEditHighlight(pre);
+    // Provided lines belong to one exact source; editing the draft
+    // unbinds (clears) them instead of leaving them looking applicable.
+    syncInputPanelToSource(inputPanelFor(pre), textarea.value);
   });
   textarea.addEventListener("scroll", () => syncEditScroll(session));
   textarea.addEventListener("keydown", (e) => {
@@ -796,10 +1146,15 @@ function wireEditArea(pre, session) {
     textarea.selectionStart = textarea.selectionEnd = selectionStart + 2;
     autosizeEditArea(textarea);
     scheduleEditHighlight(pre);
+    syncInputPanelToSource(inputPanelFor(pre), textarea.value);
   });
 }
 
 export function enterEditMode(pre, { initialValue } = {}) {
+  // Seeded blocks are fixed worked examples: their code stays pristine
+  // so the author's example input always matches it. The input lines
+  // themselves remain editable in the provided-input panel.
+  if (hasStdinSeed(pre)) return;
   if (!isRunnableCodeBlock(pre) || editSessions.has(pre)) return;
   const codeEl = pre.querySelector(":scope > code");
   if (!codeEl) return;
@@ -898,6 +1253,10 @@ export const __test = {
   isStageCodeBlock,
   ensureOutputPanel,
   ensureStagePanel,
+  ensureInputPanel,
+  toggleInputPanel,
+  stdinSeedLines,
+  needsStdin,
   computeTurtleTimeline,
   playTurtleOps,
   appendRunOutput,

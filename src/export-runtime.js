@@ -14,6 +14,7 @@ import {
   handleRunAction,
   schedulePythonWarm,
   setEditHighlighter,
+  toggleInputPanel,
 } from "./renderer/code-run-ui.js";
 import { attachMediaZoom } from "./core/media-zoom.js";
 import { ThemeManager } from "./core/theme-manager.js";
@@ -867,6 +868,15 @@ function setupCopyButtons() {
 // serialization, so clicks are delegated — same as the copy buttons.
 function setupRunButtons() {
   contentEl?.addEventListener("click", (e) => {
+    const toggle = e.target.closest(".input-toggle");
+    if (toggle) {
+      e.preventDefault();
+      const panel = toggle.closest(".code-input-panel");
+      if (panel && toggleInputPanel(panel)) {
+        panel.querySelector(".code-input-area")?.focus();
+      }
+      return;
+    }
     const btn = e.target.closest(".code-run-button, .code-edit-button");
     if (!btn) return;
     e.preventDefault();
