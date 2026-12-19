@@ -223,16 +223,30 @@ test.describe("Runnable code blocks", () => {
   test("seeded input block shows provided input, has no edit button, and runs", async ({
     page,
   }) => {
-    // Same network-free stub as the python test above.
+    // Same network-free stub as the python test above, but the runtime
+    // actually consumes the stdin queue the worker registered: one read per
+    // input() in the source, EOF when the queue runs out. That way a broken
+    // queue, wrong ordering, or missing exhaustion still fails this test.
     const stubBody = `
       function makeRuntime() {
         let write = () => {};
+        let readLine = () => undefined;
         return {
           setStdout: ({ batched }) => { write = batched; },
           setStderr: () => {},
-          setStdin: () => {},
+          setStdin: ({ stdin }) => { readLine = stdin; },
           runPythonAsync: async (source) => {
-            write(source);
+            // The echo stub only wraps input; the reads below still go
+            // through the real stdin queue.
+            if (source.includes("_coursebook_orig_input")) return undefined;
+            const reads = source.match(/\\binput\\s*\\(/g) || [];
+            for (let i = 0; i < reads.length; i++) {
+              const line = readLine();
+              if (line === undefined) {
+                throw new Error("EOFError: EOF when reading a line");
+              }
+              write("read " + (i + 1) + ": " + line + "\\n");
+            }
             return undefined;
           },
           globals: { set: () => {} },
@@ -277,7 +291,17 @@ test.describe("Runnable code blocks", () => {
 
     await pre.locator(".code-run-button").click();
     const panel = page.locator(".code-run-output[data-run-for]");
-    await expect(panel).toContainText("Done in", { timeout: 20000 });
+    // Ordered reads from the queue, then the accounting line.
+    await expect(panel).toContainText("read 1: Ada", { timeout: 20000 });
+    await expect(panel).toContainText("read 2: 42");
+    await expect(panel).toContainText("2 of 2 input lines used");
+
+    // Fewer lines than reads: the queue must run out and report it.
+    await inputPanel.locator(".code-input-area").fill("Ada");
+    await pre.locator(".code-run-button").click();
+    await expect(panel).toContainText("ran out of input (1/1 lines)", {
+      timeout: 20000,
+    });
   });
 
   test("output panel survives an unrelated prose edit above it", async ({ page }) => {

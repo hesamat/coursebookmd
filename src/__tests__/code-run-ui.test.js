@@ -84,6 +84,13 @@ describe("isRunnableCodeBlock", () => {
     expect(isRunnableCodeBlock(makePre("python", "x = 1", "norun"))).toBe(false);
   });
 
+  it("does not read flags out of option values", () => {
+    expect(isRunnableCodeBlock(makePre("python", "x = 1", 'stdin="run"'))).toBe(false);
+    const both = makePre("python", "x = 1", 'run stdin="stage"');
+    expect(isRunnableCodeBlock(both)).toBe(true);
+    expect(isStageCodeBlock(both)).toBe(false);
+  });
+
   it("rejects empty and diagram blocks", () => {
     expect(isRunnableCodeBlock(makePre("python", "   ", "run"))).toBe(false);
     const wrap = document.createElement("div");
@@ -291,6 +298,7 @@ describe("provided stdin", () => {
     ]);
     expect(stdinSeedLines(makePre("python", "x", "run"))).toBeNull();
     expect(needsStdin("python", 'name = input("? ")')).toBe(true);
+    expect(needsStdin("python", "from sys import stdin; stdin.readline()")).toBe(true);
     expect(needsStdin("python", "print(1)")).toBe(false);
     expect(needsStdin("javascript", "prompt('?')")).toBe(true);
   });
@@ -443,6 +451,99 @@ describe("provided stdin", () => {
     expect(document.querySelector(".code-run-output").textContent).toContain(
       "Ran out of provided input lines",
     );
+  });
+
+  it("keeps a seeded blank line as one provided line", async () => {
+    const fake = makeFakeRunner();
+    _overrideRunnerForTests(fake);
+    const pre = makePre("python", "print(repr(input()))", 'run stdin=""');
+    document.body.appendChild(pre);
+
+    const panel = ensureInputPanel(pre);
+    expect(panel.querySelector(".input-count").textContent).toBe("1 line");
+
+    await handleRunAction(pre);
+    expect(fake.calls[0].opts.stdinLines).toEqual([""]);
+  });
+
+  it("skips run ids already used in the document", () => {
+    const probe = makePre("python", "x = 1");
+    document.body.appendChild(probe);
+    ensureOutputPanel(probe);
+    const used = Number(probe.getAttribute("data-run-id").replace("run-block-", ""));
+    // A shipped block already owns the next id the counter would hand out.
+    const shipped = document.createElement("div");
+    shipped.setAttribute("data-run-for", `run-block-${used + 1}`);
+    document.body.appendChild(shipped);
+
+    const pre = makePre("python", "y = 2");
+    document.body.appendChild(pre);
+    ensureOutputPanel(pre);
+    expect(pre.getAttribute("data-run-id")).not.toBe(`run-block-${used + 1}`);
+  });
+
+  it("clears answers typed after a code edit when the draft changes again", async () => {
+    const fake = makeFakeRunner();
+    _overrideRunnerForTests(fake);
+    const pre = makePre("python", 'name = input("Name? ")', "run");
+    document.body.appendChild(pre);
+
+    await handleRunAction(pre); // prompt-first: reveals the panel
+    const area = document.querySelector(".code-input-area");
+    area.value = "Ada";
+    area.dispatchEvent(new window.Event("input", { bubbles: true }));
+
+    await handleEditAction(pre);
+    const draft = pre.querySelector(".code-edit-area");
+    draft.value = 'other = input("Other? ")';
+    draft.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(area.value).toBe("");
+
+    // Typed while editing: bound to the draft, so the next change clears it.
+    area.value = "Zed";
+    area.dispatchEvent(new window.Event("input", { bubbles: true }));
+    draft.value = 'third = input("Third? ")';
+    draft.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(area.value).toBe("");
+  });
+
+  it("offers the input panel when an undetected program runs out of stdin", async () => {
+    const fake = makeFakeRunner();
+    _overrideRunnerForTests(fake);
+    // Builds "input" at runtime: the heuristic cannot see the read.
+    const pre = makePre("python", 'exec("name = in" + "put()")', "run");
+    document.body.appendChild(pre);
+
+    await handleRunAction(pre);
+    expect(fake.calls.length).toBe(1);
+    fake.calls[0].opts.onDone({
+      ok: false,
+      stdinExhausted: true,
+      stdinTotal: 0,
+      stdinConsumed: 0,
+    });
+
+    const panel = document.querySelector(".code-input-panel");
+    expect(panel).not.toBeNull();
+    expect(panel.classList.contains("is-collapsed")).toBe(false);
+
+    const area = panel.querySelector(".code-input-area");
+    area.value = "Ada";
+    area.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await handleRunAction(pre);
+    expect(fake.calls.length).toBe(2);
+    expect(fake.calls[1].opts.stdinLines).toEqual(["Ada"]);
+  });
+
+  it("stops toggle clicks from reaching delegated handlers", () => {
+    const pre = makePre("python", 'name = input("Name? ")', 'run stdin="Ada"');
+    document.body.appendChild(pre);
+    const panel = ensureInputPanel(pre);
+    const outer = vi.fn();
+    document.addEventListener("click", outer);
+    panel.querySelector(".input-toggle").click();
+    document.removeEventListener("click", outer);
+    expect(outer).not.toHaveBeenCalled();
   });
 });
 

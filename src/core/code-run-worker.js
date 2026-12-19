@@ -318,18 +318,33 @@ async function collectTurtleOps(py, globals) {
 
 // Echo stub for provided stdin, executed separately ahead of the user
 // source (so user traceback line numbers do not shift) only when the run
-// carries input lines. It shadows `input` in the run namespace: the
-// original builtin reads the queued line first, then prompt + answer are
-// written as one stdout line so the transcript reads like a terminal.
+// carries input lines. It wraps the actual builtin `input` for the
+// duration of the run, so `builtins.input(...)` and `from builtins import
+// input` echo too: the original reads the queued line, then prompt +
+// answer are written as one stdout line so the transcript reads like a
+// terminal. On EOF the prompt still appears, then the EOFError propagates.
 const INPUT_ECHO_STUB = `
 import builtins as _coursebook_builtins
 import sys as _coursebook_sys
 _coursebook_orig_input = _coursebook_builtins.input
-def input(prompt=""):
-    _coursebook_line = _coursebook_orig_input()
+def _coursebook_echo_input(prompt=""):
+    try:
+        _coursebook_line = _coursebook_orig_input()
+    except EOFError:
+        _coursebook_sys.stdout.write(str(prompt) + "\\n")
+        _coursebook_sys.stdout.flush()
+        raise
     _coursebook_sys.stdout.write(str(prompt) + _coursebook_line + "\\n")
     _coursebook_sys.stdout.flush()
     return _coursebook_line
+_coursebook_builtins.input = _coursebook_echo_input
+`;
+
+// Runs in a finally after the user source: the interpreter is resident
+// across runs, so the wrapper must never outlive this one.
+const INPUT_ECHO_RESTORE = `
+_coursebook_builtins.input = _coursebook_orig_input
+del _coursebook_orig_input
 `;
 
 async function runPython(id, code, pyodideUrl, stage = false) {
@@ -340,7 +355,8 @@ async function runPython(id, code, pyodideUrl, stage = false) {
 
   let globals = null;
   if (resident) globals = freshNamespace(py);
-  if (activeStdinLines.length > 0) {
+  const hasStdin = activeStdinLines.length > 0;
+  if (hasStdin) {
     await py.runPythonAsync(INPUT_ECHO_STUB, globals ? { globals } : undefined);
   }
   const source = stage
@@ -348,17 +364,27 @@ async function runPython(id, code, pyodideUrl, stage = false) {
     : stripReplPrompts(code);
   let result;
   try {
-    result = await py.runPythonAsync(source, globals ? { globals } : undefined);
-  } catch (err) {
-    // Drawing ops recorded before the failure still render; the error
-    // itself is reported by the caller as before.
-    const ops = await collectTurtleOps(py, globals);
     try {
-      err.ops = ops;
-    } catch {
-      // A frozen/proxied error object — the ops are simply lost.
+      result = await py.runPythonAsync(source, globals ? { globals } : undefined);
+    } catch (err) {
+      // Drawing ops recorded before the failure still render; the error
+      // itself is reported by the caller as before.
+      const ops = await collectTurtleOps(py, globals);
+      try {
+        err.ops = ops;
+      } catch {
+        // A frozen/proxied error object — the ops are simply lost.
+      }
+      throw err;
     }
-    throw err;
+  } finally {
+    if (hasStdin) {
+      try {
+        await py.runPythonAsync(INPUT_ECHO_RESTORE, globals ? { globals } : undefined);
+      } catch {
+        // Restoring the builtin must never mask the run's own outcome.
+      }
+    }
   }
 
   if (result !== undefined && result !== null) {

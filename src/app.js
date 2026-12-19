@@ -911,7 +911,9 @@ state.contentEl.addEventListener("click", async (event) => {
 // chapter's markdown is loaded in the editor).
 state.contentEl.addEventListener("click", (event) => {
   if (!state.editMode || !state.markdownEditor) return;
-  if (event.target.closest("a, button")) return;
+  // Form controls own their clicks: the caret belongs in the field, not
+  // in the Markdown editor.
+  if (event.target.closest("a, button, input, textarea, select")) return;
 
   const target = event.target.closest(SOURCE_TARGET_SELECTOR);
   if (!target) return;

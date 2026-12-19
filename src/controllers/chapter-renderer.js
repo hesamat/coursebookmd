@@ -608,7 +608,11 @@ export function createChapterRenderer(deps) {
         codeEl?.className.match(/(?:lang|language)-(\S+)/)?.[1] ||
         "text";
       const source = node.getAttribute("data-source") ?? codeEl?.textContent ?? "";
-      return `pre:${lang}:${normalizeWhitespace(source)}`;
+      // Fence metadata is part of the rendered result (run/stage flags,
+      // stdin seed, captions), so a block whose info changed must be
+      // rebuilt rather than reused.
+      const info = node.getAttribute("data-info") || "";
+      return `pre:${lang}:${info}:${normalizeWhitespace(source)}`;
     }
     if (/^H[1-6]$/.test(tag)) return headingFingerprint(node);
     const imgs = node.querySelectorAll("img");
