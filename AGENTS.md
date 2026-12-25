@@ -8,7 +8,7 @@ For most tasks, use this loop:
 
 1. **Understand** the request and read the relevant code.
 2. **Confirm scope** — for anything bigger than one small, single-concern
-   change, show the plan and wait for approval before editing (Hard Rule 8).
+   change, show the plan and wait for approval before editing (Hard Rule 7).
 3. **Implement** a small, coherent change.
 4. **Review** the implementation adversarially.
 5. **Fix** any review findings.
@@ -26,53 +26,35 @@ For most tasks, use this loop:
 7. **Re-review** after fixes and checks.
 8. **Report** what changed and whether checks passed.
 
-- Ask the user before destructive actions, git commits/pushes, or anything with real-world side effects.
+- Ask the user before destructive actions or anything with real-world side effects.
 - For trivial changes, run the relevant check and report briefly.
 - For non-trivial changes, use the full [Review Summary](#required-final-report).
 
 ## Hard Rules — Always On
 
-1. **Git history and git commands are off-limits unless the user explicitly says so.**
-
-   - Suggest the exact `git add`, `git commit`, and `git push` commands in a code block.
-   - Wait for the user to run them.
-   - Only execute these commands when the user explicitly says the words "commit" and/or "push".
-   - The main branch is `main`; branches use `fix/`, `feature/`, `feat/`, or `refactor/` prefixes.
-   - Never include a `Co-Authored-By:` trailer in commit messages.
-   - Use this commit message format:
-
-     ```bash
-     git commit -m "$(cat <<'EOF'
-     Concise imperative summary
-
-     Optional detailed explanation.
-     EOF
-     )"
-     ```
-
-2. **Do not perform destructive, irreversible, or side-effecting actions without explicit user approval.**
+1. **Do not perform destructive, irreversible, or side-effecting actions without explicit user approval.**
 
    - This includes deleting files/directories, dropping database tables, force-pushing, rewriting git history, sending emails, making payments, or calling APIs with real-world side effects.
    - When in doubt, stop and ask.
 
-3. **Do not log, write, or commit secrets, keys, or credentials.**
+2. **Do not log, write, or commit secrets, keys, or credentials.**
 
-4. **Do not use emojis in code or communication unless the user explicitly asks for them.**
+3. **Do not use emojis in code or communication unless the user explicitly asks for them.**
 
-5. **Do not declare a task complete while known verification failures remain.**
+4. **Do not declare a task complete while known verification failures remain.**
 
-6. **Never assign user-controlled or interpolated strings to `innerHTML`, `outerHTML`, or `document.write`.**
+5. **Never assign user-controlled or interpolated strings to `innerHTML`, `outerHTML`, or `document.write`.**
    - Prefer safe DOM construction: `document.createElement`, `textContent`, and `setAttribute`.
    - If HTML must be inserted, pass it through `DOMPurify.sanitize()` first.
    - Static string literals with no interpolation are acceptable, but prefer DOM construction when possible.
 
-7. **Ask questions immediately when something is unclear, ambiguous, or risky — never guess scope.**
+6. **Ask questions immediately when something is unclear, ambiguous, or risky — never guess scope.**
 
    - "Drop X" means drop exactly what is named. Neighboring features that happen to live in the same code stay unless they are explicitly included in the request.
    - If a request appears to conflict with an earlier instruction, the current plan, or the code's actual behavior, surface the conflict and ask before acting.
    - If a misunderstanding or risk is discovered mid-task, stop and report it right away — do not silently pick an interpretation and continue.
 
-8. **Get approval before multi-part or wide-reaching work.**
+7. **Get approval before multi-part or wide-reaching work.**
 
    - Anything that touches more than three files, spans more than one concern,
      or that you would be tempted to group into "batches" needs a go-ahead

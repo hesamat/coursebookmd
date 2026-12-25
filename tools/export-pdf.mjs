@@ -474,6 +474,24 @@ ${PRINT_FONT_FACES}
     margin-top: 0.5em !important;
   }
 
+  /* Only prose paragraphs may split across pages. Keep rich blocks intact
+     (blocks taller than a page still have to fragment). List items may flow
+     between their paragraphs and code blocks, while each code block stays
+     whole. */
+  #content pre,
+  #content .table-scroll,
+  #content table,
+  #content figure.figure,
+  #content .d2-diagram,
+  #content .svg-diagram,
+  #content blockquote,
+  #content .admonition-wrap,
+  #content .pdf-answer-block,
+  #content .katex-display,
+  #content tr {
+    break-inside: avoid;
+  }
+
   /* Full-book chapter list page numbers. */
   #content .pdf-toc-page {
     float: right;
@@ -499,9 +517,8 @@ ${PRINT_FONT_FACES}
   }
 
   #content pre {
-    /* Code uses a slightly wider column than prose so the mono face keeps a
-       comfortable character count while prose lines stay short. */
-    max-width: 44.5rem !important;
+    /* Code blocks share the reading measure with prose, tables, and figures. */
+    max-width: var(--content-measure) !important;
     margin-inline: auto !important;
     margin-block: 1em !important;
     padding: 16px 20px !important;
