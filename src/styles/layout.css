@@ -559,24 +559,37 @@ body.sidebar-closed #sidebarToggleBtn svg {
 }
 
 /* ===== Scrollbars ===== */
-/* Thin theme-aware scrollbars for the app's scroll surfaces. */
+/* Thin theme-aware scrollbars for the app's scroll surfaces, code
+   scrollports included. */
 .preview-pane,
 .toc-pane,
-.markdown-editor-codemirror .cm-scroller {
+.markdown-editor-codemirror .cm-scroller,
+#content pre code,
+.media-zoom__stage pre code,
+#content .code-run-output .run-body,
+#content .code-input-panel .code-input-area {
   scrollbar-width: thin;
   scrollbar-color: var(--border-medium) transparent;
 }
 
 .preview-pane::-webkit-scrollbar,
 .toc-pane::-webkit-scrollbar,
-.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar {
+.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar,
+#content pre code::-webkit-scrollbar,
+.media-zoom__stage pre code::-webkit-scrollbar,
+#content .code-run-output .run-body::-webkit-scrollbar,
+#content .code-input-panel .code-input-area::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
 .preview-pane::-webkit-scrollbar-thumb,
 .toc-pane::-webkit-scrollbar-thumb,
-.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar-thumb {
+.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar-thumb,
+#content pre code::-webkit-scrollbar-thumb,
+.media-zoom__stage pre code::-webkit-scrollbar-thumb,
+#content .code-run-output .run-body::-webkit-scrollbar-thumb,
+#content .code-input-panel .code-input-area::-webkit-scrollbar-thumb {
   background: var(--border-medium);
   border-radius: 5px;
   border: 2px solid transparent;
@@ -585,6 +598,10 @@ body.sidebar-closed #sidebarToggleBtn svg {
 
 .preview-pane::-webkit-scrollbar-track,
 .toc-pane::-webkit-scrollbar-track,
-.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar-track {
+.markdown-editor-codemirror .cm-scroller::-webkit-scrollbar-track,
+#content pre code::-webkit-scrollbar-track,
+.media-zoom__stage pre code::-webkit-scrollbar-track,
+#content .code-run-output .run-body::-webkit-scrollbar-track,
+#content .code-input-panel .code-input-area::-webkit-scrollbar-track {
   background: transparent;
 }

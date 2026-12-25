@@ -249,6 +249,21 @@ export function createPresentWindowController(deps) {
       pre.classList.remove("is-editing");
       pre.querySelector(".code-edit-area")?.remove();
     }
+    // Provided-input textareas lose their live value in a clone too;
+    // copy the main window's lines across by run id.
+    for (const panel of state.contentEl.querySelectorAll(".code-input-panel")) {
+      const runFor = panel.getAttribute("data-run-for");
+      const area = panel.querySelector(".code-input-area");
+      const cloneArea = clone.querySelector(
+        `.code-input-panel[data-run-for="${runFor}"] .code-input-area`,
+      );
+      if (area && cloneArea) cloneArea.value = area.value;
+    }
+    // The disclosure toggle is interactive chrome; in the projection it
+    // reads as a static summary line (label + line count).
+    for (const toggle of clone.querySelectorAll(".input-toggle")) {
+      toggle.replaceWith(...toggle.childNodes);
+    }
     for (const node of Array.from(clone.childNodes)) {
       target.appendChild(doc.adoptNode(node));
     }

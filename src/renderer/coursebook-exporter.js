@@ -550,6 +550,13 @@ function serializeSection(container) {
   for (const panel of container.querySelectorAll(".turtle-stage")) {
     panel.remove();
   }
+  // Provided-input panels ship with their block, but serialization
+  // carries a textarea's default text, not its live value: sync the
+  // current lines across (as the present-window transfer does for
+  // clones) so edits made in the app reach the exported viewer.
+  for (const area of container.querySelectorAll(".code-input-area")) {
+    area.textContent = area.value;
+  }
   return container.innerHTML;
 }
 
@@ -644,7 +651,7 @@ ${css}
   }
   #sidebarToggleBtn, #searchBox, .action-cluster, #tocPane, #chapterNav,
   #content .code-copy-button, #content .code-run-button, #content .code-edit-button,
-  #content .code-run-output, #content .go-up-link {
+  #content .code-run-output, #content .code-input-panel, #content .go-up-link {
     display: none !important;
   }
 </style>
@@ -909,11 +916,13 @@ function mobileSidebarScript() {
       var el = blocks[i];
       // The edit overlay's token layer is not a scroller (see app.js).
       if (el.closest && el.closest(".code-edit-highlight")) continue;
-      var more = el.scrollWidth > el.clientWidth + 1;
+      // Code scrolls inside its <code> scrollport, not the <pre> itself.
+      var scroller = el.tagName === "PRE" ? (el.querySelector(":scope > code") || el) : el;
+      var more = scroller.scrollWidth > scroller.clientWidth + 1;
       updates.push([
         el,
         more,
-        more && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+        more && scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 1,
       ]);
     }
     for (var j = 0; j < updates.length; j++) {
@@ -1336,6 +1345,7 @@ function getExportOverridesCss() {
       #content .code-run-button,
       #content .code-edit-button,
       #content .code-run-output,
+      #content .code-input-panel,
       #content .go-up-link {
         display: none !important;
       }
