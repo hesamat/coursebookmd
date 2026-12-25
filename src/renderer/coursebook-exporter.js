@@ -550,6 +550,13 @@ function serializeSection(container) {
   for (const panel of container.querySelectorAll(".turtle-stage")) {
     panel.remove();
   }
+  // Provided-input panels ship with their block, but serialization
+  // carries a textarea's default text, not its live value: sync the
+  // current lines across (as the present-window transfer does for
+  // clones) so edits made in the app reach the exported viewer.
+  for (const area of container.querySelectorAll(".code-input-area")) {
+    area.textContent = area.value;
+  }
   return container.innerHTML;
 }
 

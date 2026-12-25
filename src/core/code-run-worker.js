@@ -323,28 +323,33 @@ async function collectTurtleOps(py, globals) {
 // input` echo too: the original reads the queued line, then prompt +
 // answer are written as one stdout line so the transcript reads like a
 // terminal. On EOF the prompt still appears, then the EOFError propagates.
+// The original is kept on the builtins module (not in run globals) and
+// captured as default args, so user code clearing its globals cannot
+// strand or break the wrapper.
 const INPUT_ECHO_STUB = `
 import builtins as _coursebook_builtins
 import sys as _coursebook_sys
-_coursebook_orig_input = _coursebook_builtins.input
-def _coursebook_echo_input(prompt=""):
+_coursebook_builtins._coursebook_orig_input = _coursebook_builtins.input
+def _coursebook_echo_input(prompt="", _orig_input=_coursebook_builtins._coursebook_orig_input, _sys=_coursebook_sys):
     try:
-        _coursebook_line = _coursebook_orig_input()
+        _coursebook_line = _orig_input()
     except EOFError:
-        _coursebook_sys.stdout.write(str(prompt) + "\\n")
-        _coursebook_sys.stdout.flush()
+        _sys.stdout.write(str(prompt) + "\\n")
+        _sys.stdout.flush()
         raise
-    _coursebook_sys.stdout.write(str(prompt) + _coursebook_line + "\\n")
-    _coursebook_sys.stdout.flush()
+    _sys.stdout.write(str(prompt) + _coursebook_line + "\\n")
+    _sys.stdout.flush()
     return _coursebook_line
 _coursebook_builtins.input = _coursebook_echo_input
 `;
 
 // Runs in a finally after the user source: the interpreter is resident
-// across runs, so the wrapper must never outlive this one.
+// across runs, so the wrapper must never outlive this one. Self-contained
+// (re-imports builtins) so it still restores after a globals-clearing run.
 const INPUT_ECHO_RESTORE = `
-_coursebook_builtins.input = _coursebook_orig_input
-del _coursebook_orig_input
+import builtins as _coursebook_builtins_restore
+_coursebook_builtins_restore.input = _coursebook_builtins_restore._coursebook_orig_input
+del _coursebook_builtins_restore._coursebook_orig_input
 `;
 
 async function runPython(id, code, pyodideUrl, stage = false) {
@@ -356,14 +361,16 @@ async function runPython(id, code, pyodideUrl, stage = false) {
   let globals = null;
   if (resident) globals = freshNamespace(py);
   const hasStdin = activeStdinLines.length > 0;
-  if (hasStdin) {
-    await py.runPythonAsync(INPUT_ECHO_STUB, globals ? { globals } : undefined);
-  }
   const source = stage
     ? `${TURTLE_STUB}\n${stripReplPrompts(code)}`
     : stripReplPrompts(code);
   let result;
   try {
+    // Install inside the try so the finally below always restores the
+    // builtin, even if installation itself fails partway.
+    if (hasStdin) {
+      await py.runPythonAsync(INPUT_ECHO_STUB, globals ? { globals } : undefined);
+    }
     try {
       result = await py.runPythonAsync(source, globals ? { globals } : undefined);
     } catch (err) {

@@ -231,8 +231,12 @@ function initInputSession(panel, pre) {
     const state = inputSessions.get(panel);
     // Answers typed after a code edit bind to the current source, so
     // editing the code again clears them instead of leaving stale ones.
-    if (state && pre && state.sourceForLines === null) {
-      state.sourceForLines = currentCodeSource(pre);
+    // Resolve the pre at event time: a theme re-highlight replaces the
+    // pre element and carries this panel over to the new one, so the
+    // captured pre may be detached by the time the user types.
+    const currentPre = panel.closest("pre") ?? pre;
+    if (state && currentPre && state.sourceForLines === null) {
+      state.sourceForLines = currentCodeSource(currentPre);
     }
     sizeInputArea(panel);
   });
