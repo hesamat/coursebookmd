@@ -73,6 +73,19 @@ function embeddedFontFace(family, packageName, file, weight, style = "normal") {
 
 const PRINT_FONT_FACES = [
   embeddedFontFace(
+    "Archivo",
+    "@fontsource/archivo",
+    "archivo-latin-700-normal.woff2",
+    700,
+  ),
+  embeddedFontFace(
+    "Archivo",
+    "@fontsource/archivo",
+    "archivo-latin-700-italic.woff2",
+    700,
+    "italic",
+  ),
+  embeddedFontFace(
     "STIX Two Text",
     "@fontsource/stix-two-text",
     "stix-two-text-latin-400-normal.woff2",
@@ -195,14 +208,16 @@ ${PRINT_FONT_FACES}
      like every other content child. */
   #content {
     --content-measure: 42rem;
+    --font-heading: "Archivo", "Source Sans 3", Arial, sans-serif !important;
     --font-serif: "STIX Two Text", Georgia, serif !important;
     --font-sans: "Source Sans 3", Arial, sans-serif !important;
     --font-mono: "Fira Code", Menlo, monospace !important;
     font-family: var(--font-serif) !important;
   }
 
-  /* Print voice: STIX Two Text for prose and quote text, Source Sans 3 for
-     headings, labels, tables, and captions, and Fira Code for code. */
+  /* Print voice: Archivo Bold for headings, STIX Two Text for prose and
+     quote text, Source Sans 3 for kickers, labels, tables, and captions,
+     and Fira Code for code. */
   #content h1,
   #content h2,
   #content h3,
@@ -211,8 +226,12 @@ ${PRINT_FONT_FACES}
   #content h6,
   #content .chapter-kicker,
   #content .coursebook-section:not(.landing) h1,
+  #content .pdf-answers-title {
+    font-family: var(--font-heading) !important;
+    font-weight: 700 !important;
+  }
+
   #content .pdf-intro,
-  #content .pdf-answers-title,
   #content .pdf-answer-label {
     font-family: var(--font-sans) !important;
   }
@@ -584,43 +603,51 @@ ${PRINT_FONT_FACES}
   }
 
   /* Answer reveals, relocated to their section's end by
-     relocateAnswerReveals: static labelled blocks, no disclosure
-     chrome. Near-black/gray styling stays distinct and legible in
-     grayscale print. The title is a styled div, not a heading, so it
-     stays out of the PDF outline. */
+     relocateAnswerReveals: static labelled cards, no disclosure chrome.
+     The title is a styled div, not a heading, so it stays out of the PDF
+     outline. Frames, fills, and type follow the same warm-graphite print
+     palette as callouts and read clearly in grayscale. */
   #content .pdf-answers {
-    margin-top: 1.75em;
+    margin-top: 1.9em;
   }
   #content .pdf-answers-title {
-    font-size: 1.25rem;
+    font-size: 1.35rem;
+    line-height: 1.2;
     font-weight: 700;
-    color: #111;
-    border-bottom: 2px solid #333;
-    padding-bottom: 6px;
-    margin-bottom: 0.9em;
+    color: var(--heading-color, #34221a);
+    border-bottom: 1px solid rgba(var(--content-color-slate), 0.18);
+    padding-bottom: 5px;
+    margin-bottom: 0.8em;
     break-after: avoid;
   }
   #content .pdf-answer-block {
-    border: 1px solid #444;
-    background: #f4f4f4;
-    margin-bottom: 1em;
+    border: 1px solid rgba(var(--content-color-slate), 0.16);
+    border-radius: var(--radius-md, 10px);
+    background: rgba(var(--content-color-slate), 0.035);
+    margin-bottom: 0.85em;
+    padding: 0 14px 12px;
   }
   #content .pdf-answer-label {
+    margin: 0 -14px 0.65em;
+    padding: 7px 14px;
+    font-size: 0.9em;
+    line-height: 1.35;
     font-weight: 700;
-    color: #111;
-    background: #d9d9d9;
-    border-bottom: 1px solid #444;
-    padding: 6px 12px;
+    color: var(--heading-color, #34221a);
+    background: rgba(var(--content-color-slate), 0.065);
+    border-bottom: 1px solid rgba(var(--content-color-slate), 0.12);
+    border-radius: calc(var(--radius-md, 10px) - 1px)
+      calc(var(--radius-md, 10px) - 1px) 0 0;
   }
   #content .pdf-answer-block > :not(.pdf-answer-label) {
-    margin-left: 12px;
-    margin-right: 12px;
+    margin-left: 0;
+    margin-right: 0;
   }
-  #content .pdf-answer-label + * {
-    margin-top: 0.6em;
+  #content .pdf-answer-block > .pdf-answer-label + * {
+    margin-top: 0 !important;
   }
   #content .pdf-answer-block > :not(.pdf-answer-label):last-child {
-    margin-bottom: 0.6em;
+    margin-bottom: 0 !important;
   }
 `;
 
