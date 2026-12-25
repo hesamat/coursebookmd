@@ -197,6 +197,19 @@ Any ordinary Markdown: paragraphs, lists, tables, fenced code blocks, math, and 
 <details>
 <summary>See what happens in a PDF export</summary>
 
-The PDF export prints every disclosure open, so supporting content is included in a readable form even though a PDF cannot expand anything. Collapsed content is also included in the HTML export's full-text search: a hit inside a closed disclosure opens it before scrolling there.
+The PDF export prints ordinary disclosures open inline, so supporting content is included in a readable form even though a PDF cannot expand anything. Collapsed content is also included in the HTML export's full-text search: a hit inside a closed disclosure opens it before scrolling there.
 
 </details>
+
+### Answer reveals in PDF exports
+
+Mark a worked answer with `class="answer-reveal"` and label it for print with `data-answer-label`:
+
+<details class="answer-reveal" data-answer-label="4.2 Arithmetic Operators">
+<summary>Show answer</summary>
+
+`-7 % 2` produces `1`. The quotient `-4` and remainder `1` satisfy `2 * -4 + 1 = -7`.
+
+</details>
+
+In the app and the HTML export, an answer reveal behaves like any other disclosure: inline, collapsed, opened with its summary. In a PDF export only, each answer reveal is moved out of its inline position to the end of its chapter, in source order, under a generated “Answers” heading. It prints expanded as a static block headed “Answer: 4.2 Arithmetic Operators” (from `data-answer-label`), with no “Show answer” control. Without `data-answer-label`, the PDF label falls back to the summary text — or plain “Answer” when the summary is the generic “Show answer”. Chapters without answer reveals get no “Answers” heading, and ordinary disclosures are unaffected.

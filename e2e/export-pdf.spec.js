@@ -51,9 +51,51 @@ test.afterAll(async () => {
   );
 });
 
-async function writeFixtureCoursebook({ withExtra = false } = {}) {
+async function writeFixtureCoursebook({ withExtra = false, withAnswers = false } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "coursebook-pdf-e2e-"));
   const files = { ...FIXTURE_FILES };
+  if (withAnswers) {
+    files["chapters/01-alpha.md"] = [
+      "# Alpha Chapter",
+      "",
+      "Intro paragraph with `code`.",
+      "",
+      '<details class="answer-reveal" data-answer-label="1.1 First Question">',
+      "<summary>Show answer</summary>",
+      "",
+      "First answer body.",
+      "",
+      "</details>",
+      "",
+      "<details>",
+      "<summary>Ordinary disclosure</summary>",
+      "",
+      "Ordinary body stays inline.",
+      "",
+      "</details>",
+      "",
+      '<details class="answer-reveal">',
+      "<summary>Second Question</summary>",
+      "",
+      "Second answer body.",
+      "",
+      "</details>",
+      "",
+    ].join("\n");
+    files["chapters/03-gamma.md"] = [
+      "# Gamma Chapter",
+      "",
+      "Gamma paragraph.",
+      "",
+      '<details class="answer-reveal">',
+      "<summary>Show answer</summary>",
+      "",
+      "Gamma answer body.",
+      "",
+      "</details>",
+      "",
+    ].join("\n");
+  }
   if (withExtra) {
     files["coursebook.md"] = files["coursebook.md"].replace(
       "An overview paragraph.",
@@ -196,6 +238,40 @@ test("--presets produces named outputs", async () => {
     outDir,
   ]);
 
+  expect(stdout).toContain("from 4 section(s)");
+  expect(stdout).toContain("from 2 section(s)");
+  await expectPdf(path.join(outDir, "Full Book.pdf"));
+  await expectPdf(path.join(outDir, "Part One.pdf"));
+});
+
+test("answer reveals are relocated once across preset outputs", async () => {
+  test.setTimeout(240000);
+  const root = await writeFixtureCoursebook({ withAnswers: true });
+  const outDir = path.join(root, "out");
+  const presetsPath = path.join(root, "presets.json");
+  await fs.writeFile(
+    presetsPath,
+    JSON.stringify({
+      outputs: [
+        { name: "Full Book" },
+        { name: "Part One", chapters: "1-2", label: "Week 1" },
+      ],
+    }),
+  );
+
+  const { stdout } = await runTool([
+    path.join(root, "coursebook.md"),
+    "--presets",
+    presetsPath,
+    "--out-dir",
+    outDir,
+    "--no-header",
+  ]);
+
+  // Two reveals in Alpha, one in Gamma, none in Beta: relocation runs
+  // once on the shared page, so both outputs print successfully with
+  // the same collected count (no per-output duplication).
+  expect(stdout).toContain("Relocated 3 answer reveal(s) to chapter ends.");
   expect(stdout).toContain("from 4 section(s)");
   expect(stdout).toContain("from 2 section(s)");
   await expectPdf(path.join(outDir, "Full Book.pdf"));
