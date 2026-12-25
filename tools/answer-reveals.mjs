@@ -53,12 +53,15 @@ export function relocateAnswerReveals(doc = document) {
   for (const [host, list] of byHost) {
     // Answers go before a trailing References section when the chapter
     // has one: an h2+ heading titled "References" (optionally numbered,
-    // e.g. "4.9 References", or carrying a trailing colon). Captured
-    // before the moves below; re-checked against the host afterwards
-    // in case the heading itself was inside a relocated reveal.
+    // e.g. "4.9 References", carrying a trailing colon, or in longer
+    // forms like "References and Further Reading"). Captured before
+    // the moves below; re-checked against the host afterwards in case
+    // the heading itself was inside a relocated reveal.
     const referencesHeading = [...host.querySelectorAll("h2, h3, h4, h5, h6")].find(
       (heading) =>
-        /^(?:[\d.]+\s+)?references?\.?:?$/i.test(normalizedText(heading.textContent)),
+        /^(?:[\d.]+\s+)?(?:references?(?:\s+(?:and|&)\s+further\s+reading|\s+list)?|further\s+reading|bibliography)\.?:?$/i.test(
+          normalizedText(heading.textContent),
+        ),
     );
 
     const group = doc.createElement("div");

@@ -185,6 +185,22 @@ describe("relocateAnswerReveals (PDF preparation)", () => {
     );
   });
 
+  it("matches a numbered References and Further Reading heading", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal"><summary>Show answer</summary><p>A.</p></details>
+        <h2><span class="heading-number">9.1</span> References and Further Reading</h2>
+        <p>Cited.</p>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const group = document.querySelector(".pdf-answers");
+    const heading = document.querySelector("h2");
+    expect(
+      group.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it("matches a References heading numbered with a trailing dot", () => {
     document.body.innerHTML = `
       <div id="content"><section class="coursebook-section">

@@ -94,7 +94,7 @@ async function writeFixtureCoursebook({ withExtra = false, withAnswers = false }
       "",
       "</details>",
       "",
-      "## References",
+      "## References and Further Reading",
       "",
       "- Gamma reference.",
       "",
