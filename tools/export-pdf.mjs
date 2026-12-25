@@ -20,6 +20,7 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { PDFArray, PDFDocument, PDFName, StandardFonts, rgb } from "pdf-lib";
 import { exportHtmlFromMarkdown } from "./export-html.mjs";
+import { relocateAnswerReveals } from "./answer-reveals.mjs";
 
 const PDF_SCALE = 0.8;
 const PDF_MARGINS = {
@@ -169,6 +170,47 @@ const PRINT_CSS = `
     margin-bottom: 0 !important;
     padding-bottom: 0 !important;
     border-bottom: 0 !important;
+  }
+
+  /* Answer reveals, relocated to their section's end by
+     relocateAnswerReveals: static labelled blocks, no disclosure
+     chrome. Near-black/gray styling stays distinct and legible in
+     grayscale print. The title is a styled div, not a heading, so it
+     stays out of the PDF outline. */
+  #content .pdf-answers {
+    margin-top: 1.75em;
+  }
+  #content .pdf-answers-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #111;
+    border-bottom: 2px solid #333;
+    padding-bottom: 6px;
+    margin-bottom: 0.9em;
+    break-after: avoid;
+  }
+  #content .pdf-answer-block {
+    border: 1px solid #444;
+    background: #f4f4f4;
+    margin-bottom: 1em;
+    break-inside: avoid;
+  }
+  #content .pdf-answer-label {
+    font-weight: 700;
+    color: #111;
+    background: #d9d9d9;
+    border-bottom: 1px solid #444;
+    padding: 6px 12px;
+  }
+  #content .pdf-answer-block > :not(.pdf-answer-label) {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+  #content .pdf-answer-label + * {
+    margin-top: 0.6em;
+  }
+  #content .pdf-answer-block > :not(.pdf-answer-label):last-child {
+    margin-bottom: 0.6em;
   }
 `;
 
@@ -984,8 +1026,21 @@ async function main() {
         }
       });
 
-      // Disclosures are interactive in the exported HTML, but a PDF cannot
-      // expand one — print every disclosure open so its content is included.
+      // Answer reveals print as static blocks collected at their
+      // section's end (see tools/answer-reveals.mjs). Runs once on the
+      // loaded page like the other prep transforms: relocation moves
+      // nodes inside their own section, so per-output scoping below
+      // (whole sections shown/hidden) keeps them correct in every
+      // output with no duplication. The function is self-contained so
+      // Playwright can serialize it into the page.
+      const relocatedAnswers = await page.evaluate(relocateAnswerReveals);
+      if (relocatedAnswers > 0) {
+        console.log(`Relocated ${relocatedAnswers} answer reveal(s) to section ends.`);
+      }
+
+      // Remaining disclosures are interactive in the exported HTML, but a
+      // PDF cannot expand one — print every disclosure open so its
+      // content is included.
       await page.evaluate(() => {
         for (const details of document.querySelectorAll("details")) {
           details.open = true;

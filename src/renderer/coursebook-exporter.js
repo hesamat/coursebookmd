@@ -1386,6 +1386,7 @@ function getExportOverridesCss() {
 
       /* Soft shadows flatten into solid gray plates in PDF readers. The
          hairline frames already carry the depth on paper. */
+      #content pre,
       #content table,
       #content blockquote,
       #content details {

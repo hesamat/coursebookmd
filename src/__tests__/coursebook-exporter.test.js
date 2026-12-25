@@ -122,6 +122,13 @@ describe("coursebook-exporter", () => {
       expect(html).toContain(".coursebook-section");
     });
 
+    it("flattens code-block shadows in print", async () => {
+      const html = await exportSingleHtml("Test", "# Test");
+      expect(html).toMatch(
+        /#content pre,\s*#content table,\s*#content blockquote,\s*#content details\s*\{\s*box-shadow:\s*none;/,
+      );
+    });
+
     it("inlines the export runtime bundle", async () => {
       const html = await exportSingleHtml("Test", "# Test");
       expect(html).toContain("coursebook-data");
