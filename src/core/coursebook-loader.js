@@ -132,12 +132,15 @@ export function parseCoursebook(markdown, parentPath = "coursebook.md") {
     nav.push({ type: "chapter", index: chapterIndex });
   }
 
-  assignChapterMetadata(chapters, (chapter) => !isGlossaryChapter(chapter, baseDir));
+  assignChapterMetadata(
+    chapters,
+    (chapter) => !isGlossaryChapter(chapter, baseDir) && !isPrequelChapter(chapter),
+  );
   return { title, markdown, parentPath, chapters, nav };
 }
 
-/** Assign chapter numbers while leaving unnumbered entries (appended
- *  companions, the doc-cards glossary) without one. */
+/** Assign chapter numbers while leaving unnumbered entries (00- optional
+ * prequels, appended companions, and the doc-cards glossary) without one. */
 export function assignChapterMetadata(chapters, isNumbered = () => true) {
   let ordinal = 0;
   for (let i = 0; i < chapters.length; i++) {
@@ -154,6 +157,12 @@ function isGlossaryChapter(chapter, baseDir) {
     normalizePathForCompare(chapter.resolvedPath || chapter.path) ===
     normalizePathForCompare(target)
   );
+}
+
+/** True when a chapter file uses the 00- optional-prequel prefix. */
+function isPrequelChapter(chapter) {
+  const name = (chapter.resolvedPath || chapter.path || "").split("/").pop();
+  return /^00-.*\.md$/i.test(name);
 }
 
 export function getBaseDir(path) {
@@ -421,10 +430,13 @@ export async function loadCoursebook(
 
   const bulletCount = parentInfo.chapters.length;
   // Chapters appended from non-bullet links are extras, like the index;
-  // so is a bullet-listed doc-cards.md glossary.
+  // so is a bullet-listed doc-cards.md glossary or 00- optional prequel.
   assignChapterMetadata(
     chapters,
-    (chapter, index) => index < bulletCount && !isGlossaryChapter(chapter, parentBaseDir),
+    (chapter, index) =>
+      index < bulletCount &&
+      !isGlossaryChapter(chapter, parentBaseDir) &&
+      !isPrequelChapter(chapter),
   );
   const hasExtras = chapters
     .slice(bulletCount)
