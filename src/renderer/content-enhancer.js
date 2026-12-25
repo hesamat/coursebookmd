@@ -362,12 +362,26 @@ export const __test = {
   addDiagramCaptions,
   numberFigureCaptions,
   classifyTableImages,
+  setTableHeaderScopes,
   convertDiagramCodeBlocks,
   normalizeDiagramHeight,
 };
 
 /** Table-cell images at or below this natural size are symbols, not photos. */
 const TABLE_SYMBOL_MAX_PX = 256;
+
+/**
+ * Give Markdown table headers an explicit association with their column (or
+ * row, for a body header) so screen readers and tagged PDF can identify the
+ * header cells without guessing.
+ * @param {ParentNode} rootEl
+ */
+function setTableHeaderScopes(rootEl) {
+  for (const th of rootEl.querySelectorAll("table th")) {
+    if (th.hasAttribute("scope")) continue;
+    th.setAttribute("scope", th.closest("thead") ? "col" : "row");
+  }
+}
 
 /**
  * The table-image CSS turns every cell image into a full-width, cover-cropped
@@ -665,6 +679,19 @@ function addDiagramCaptions(rootEl) {
   numberFigureCaptions(rootEl);
 }
 
+let figureCaptionIdCounter = 0;
+
+function ensureFigureCaptionId(caption) {
+  if (caption.id) return caption.id;
+  let id;
+  do {
+    figureCaptionIdCounter += 1;
+    id = `figure-caption-${figureCaptionIdCounter}`;
+  } while (document.getElementById(id));
+  caption.id = id;
+  return id;
+}
+
 function numberFigureCaptions(rootEl) {
   if (!rootEl) return;
   const sections = rootEl.matches?.(".coursebook-section")
@@ -683,6 +710,15 @@ function numberFigureCaptions(rootEl) {
       if (!caption || !text) continue;
       figureNumber++;
       caption.textContent = `Figure ${figureNumber}. ${text}`;
+      const captionId = ensureFigureCaptionId(caption);
+      if (diagram) {
+        const svg = diagram.querySelector(":scope > svg");
+        if (svg) {
+          svg.setAttribute("role", "img");
+          svg.setAttribute("aria-labelledby", captionId);
+          svg.removeAttribute("aria-label");
+        }
+      }
     }
   }
 }
@@ -1010,6 +1046,7 @@ export class ContentEnhancer {
 
     // 2d. Table-cell symbol images render at natural size (see the function).
     classifyTableImages(rootEl);
+    setTableHeaderScopes(rootEl);
 
     // 3. KaTeX math
     await katexPromise;
@@ -1049,6 +1086,7 @@ export class ContentEnhancer {
     await highlightCodeBlocks(rootEl);
     addCopyButtonsToCodeBlocks(rootEl);
     await renderD2Diagrams(rootEl);
+    addDiagramCaptions(rootEl);
   }
 
   /**
