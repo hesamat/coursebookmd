@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { renderMarkdown } from "../renderer/markdown-renderer.js";
 import { __test } from "../renderer/content-enhancer.js";
 
-const { enhanceBlockquotes, addFigureCaptions } = __test;
+const { enhanceBlockquotes, addFigureCaptions, setTableHeaderScopes } = __test;
 
 function container(html) {
   const el = document.createElement("div");
@@ -216,6 +216,21 @@ describe("content styling — DOM enhancers", () => {
       addFigureCaptions(el);
       expect(el.querySelector("figure")).toBeNull();
     });
+  });
+});
+
+describe("setTableHeaderScopes", () => {
+  it("marks column headers and row headers explicitly", () => {
+    const el = container(
+      "<table><thead><tr><th>Name</th><th>Score</th></tr></thead>" +
+        '<tbody><tr><th scope="row">Ada</th><td>100</td></tr></tbody></table>',
+    );
+    el.querySelector("tbody th").removeAttribute("scope");
+    setTableHeaderScopes(el);
+    expect(
+      Array.from(el.querySelectorAll("thead th"), (th) => th.getAttribute("scope")),
+    ).toEqual(["col", "col"]);
+    expect(el.querySelector("tbody th").getAttribute("scope")).toBe("row");
   });
 });
 

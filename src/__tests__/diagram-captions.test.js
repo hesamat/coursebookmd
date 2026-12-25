@@ -82,6 +82,29 @@ describe("addDiagramCaptions", () => {
     expect(el.querySelector(".figure-caption").textContent).toBe("Figure 1. Diagram");
   });
 
+  it("names diagrams from their generated figure captions", () => {
+    const el = container(
+      '<div class="d2-diagram" data-source="x" data-caption="Data flow">' +
+        '<svg viewBox="0 0 100 50"></svg></div>' +
+        '<div class="svg-diagram" data-source="y" data-caption="Second flow">' +
+        '<svg viewBox="0 0 100 50"></svg></div>',
+    );
+    addDiagramCaptions(el);
+
+    const figures = el.querySelectorAll("figure.figure");
+    expect(figures).toHaveLength(2);
+    figures.forEach((figure) => {
+      const caption = figure.querySelector("figcaption.figure-caption");
+      const svg = figure.querySelector("svg");
+      expect(caption.id).toBeTruthy();
+      expect(svg.getAttribute("role")).toBe("img");
+      expect(svg.getAttribute("aria-labelledby")).toBe(caption.id);
+    });
+    expect(figures[0].querySelector("figcaption").id).not.toBe(
+      figures[1].querySelector("figcaption").id,
+    );
+  });
+
   it("skips diagrams without a caption", () => {
     const el = container('<div class="d2-diagram" data-source="x"></div>');
     addDiagramCaptions(el);
