@@ -4,7 +4,8 @@
  * Authors mark in-chapter answers as `<details class="answer-reveal">`.
  * In the app and exported HTML they behave like any other disclosure
  * (inline, collapsed). For PDF, each reveal is moved out of its inline
- * position to the end of its enclosing coursebook section, converted to
+ * position to the end of its enclosing coursebook section — before a
+ * trailing References heading when the chapter has one — converted to
  * a static labelled block under a generated "Answers" heading, with
  * source order preserved. Ordinary `<details>` are untouched.
  *
@@ -50,6 +51,16 @@ export function relocateAnswerReveals(doc = document) {
 
   let relocated = 0;
   for (const [host, list] of byHost) {
+    // Answers go before a trailing References section when the chapter
+    // has one: an h2+ heading titled "References" (optionally numbered,
+    // e.g. "4.9 References", or carrying a trailing colon). Captured
+    // before the moves below; re-checked against the host afterwards
+    // in case the heading itself was inside a relocated reveal.
+    const referencesHeading = [...host.querySelectorAll("h2, h3, h4, h5, h6")].find(
+      (heading) =>
+        /^(?:[\d.]+\s+)?references?\.?:?$/i.test(normalizedText(heading.textContent)),
+    );
+
     const group = doc.createElement("div");
     group.className = "pdf-answers";
 
@@ -79,7 +90,15 @@ export function relocateAnswerReveals(doc = document) {
       relocated++;
     }
 
-    host.appendChild(group);
+    if (
+      referencesHeading &&
+      host.contains(referencesHeading) &&
+      referencesHeading.parentNode
+    ) {
+      referencesHeading.parentNode.insertBefore(group, referencesHeading);
+    } else {
+      host.appendChild(group);
+    }
   }
   return relocated;
 }

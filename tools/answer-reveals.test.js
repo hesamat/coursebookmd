@@ -156,4 +156,78 @@ describe("relocateAnswerReveals (PDF preparation)", () => {
     expect(doc.querySelectorAll(".pdf-answers-title")).toHaveLength(2);
     expect(doc.querySelectorAll(".pdf-answer-block")).toHaveLength(3);
   });
+
+  it("places answers before a trailing References section", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter Four</h1>
+        <p>Prompt.</p>
+        <details class="answer-reveal" data-answer-label="4.2 Arithmetic Operators">
+          <summary>Show answer</summary>
+          <p>The answer.</p>
+        </details>
+        <h2><span class="heading-number">4.9</span> References</h2>
+        <ul><li>Some citation.</li></ul>
+      </section></div>`;
+    expect(relocateAnswerReveals(document)).toBe(1);
+
+    const section = document.querySelector(".coursebook-section");
+    const group = section.querySelector(":scope > .pdf-answers");
+    const heading = section.querySelector("h2");
+    expect(group).not.toBeNull();
+    // Answers come first, References (with its list) after them.
+    expect(
+      group.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(section.lastElementChild.textContent).toContain("Some citation.");
+    expect(section.querySelector(".pdf-answer-block").textContent).toContain(
+      "The answer.",
+    );
+  });
+
+  it("matches a References heading numbered with a trailing dot", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal"><summary>Show answer</summary><p>A.</p></details>
+        <h2><span class="heading-number">4.9.</span> References</h2>
+        <p>Cited.</p>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const group = document.querySelector(".pdf-answers");
+    const heading = document.querySelector("h2");
+    expect(
+      group.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("matches a singular, colon-carrying References heading", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal"><summary>Show answer</summary><p>A.</p></details>
+        <h3>Reference:</h3>
+        <p>Cited.</p>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const group = document.querySelector(".pdf-answers");
+    const heading = document.querySelector("h3");
+    expect(
+      group.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("ignores headings that merely mention references", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal"><summary>Show answer</summary><p>A.</p></details>
+        <h2>References to the Python Docs</h2>
+        <p>About references.</p>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const section = document.querySelector(".coursebook-section");
+    // No exact References section: the group stays at the very end.
+    expect(section.lastElementChild).toBe(section.querySelector(".pdf-answers"));
+  });
 });
