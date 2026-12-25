@@ -24,10 +24,10 @@ import { relocateAnswerReveals } from "./answer-reveals.mjs";
 
 const PDF_SCALE = 0.8;
 const PDF_MARGINS = {
-  // The taller top margin reserves a band for the running header, so it
-  // clears the content instead of crowding it.
-  top: "0.9in",
-  bottom: "0.75in",
+  // Trimmed slightly for denser pages while leaving room for the stamped
+  // running header (top) and footer (bottom).
+  top: "0.75in",
+  bottom: "0.7in",
   left: "0in",
   right: "0in",
 };
@@ -37,9 +37,9 @@ const PAGE_INSET = 54; // 0.75in horizontal inset for stamped text
 const HEADER_FONT_SIZE = 9;
 const HEADER_TEXT_COLOR = rgb(0.45, 0.45, 0.45);
 const PDF_DEFAULT_ZOOM = 0.8;
-// The reading measure (48rem) is centered on the page in print, so stamps
-// align with the content column: 768 CSS px * 0.75pt/px * scale 0.8.
-const CONTENT_MEASURE_PT = 460.8;
+// The 42rem reading measure is centered on the page in print, so stamps
+// align with the content column: 672 CSS px * 0.75pt/px * scale 0.8.
+const CONTENT_MEASURE_PT = 403.2;
 
 /**
  * Print-time CSS injected after the document's own print stylesheet. It
@@ -83,15 +83,30 @@ const PRINT_CSS = `
      into a small uppercase kicker above the title (see reshapeChapterHeadings).
      Keep margin-inline auto: the reading-measure rule centers this element
      like every other content child. */
+  #content {
+    --content-measure: 42rem;
+  }
+
+  /* Original coursebook voice: system sans for prose and UI labels, Charter
+     for quote text, Helvetica Neue for chapter titles and cover labels,
+     Fira Code for code. */
   #content .chapter-kicker,
   #content .coursebook-section:not(.landing) h1,
   #content .pdf-intro {
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
 
+  /* Reading-app navigation state must never print: the active-heading
+     highlight frame can otherwise appear around page-one headings. */
+  #content h1.active::before,
+  #content h2.active::before,
+  #content h3.active::before {
+    display: none !important;
+  }
+
   #content .chapter-kicker {
     font-size: 1rem;
-    font-weight: 900;
+    font-weight: 700;
     -webkit-text-stroke: 0.4px currentColor;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -117,27 +132,59 @@ const PRINT_CSS = `
      element in the page flow, so the browser handles all of its spacing and
      the chapter opener starts right after it. */
   #content .pdf-intro {
+    max-width: var(--content-measure);
+    margin: 0 auto 1.7em;
+    padding: 0 0 1em;
     text-align: center;
-    margin-bottom: 2em;
-  }
-  #content .pdf-intro-week {
-    font-size: 1.45rem;
-    font-weight: 700;
-    color: var(--heading-color, inherit);
-    margin: 0 0 1.1em;
+    border-bottom: 1px solid rgba(52, 34, 25, 0.16);
+    break-inside: avoid;
   }
   #content .pdf-intro-course {
     font-size: 1.875rem;
     font-weight: 700;
-    color: var(--heading-color, inherit);
-    margin: 0 0 0.35em;
+    line-height: 1.18;
+    letter-spacing: 0.01em;
+    color: var(--heading-color, #34221a);
+    margin: 0 0 0.45em;
+  }
+  /* The whole-book export opens with the overview's own H1 immediately
+     below the masthead, so do not repeat the course title twice. */
+  #content .pdf-intro:not(:has(.pdf-intro-week)) .pdf-intro-course {
+    display: none;
+  }
+  #content .pdf-intro:not(:has(.pdf-intro-week)) {
+    margin-bottom: 1.15em;
+  }
+  #content .pdf-intro-week {
+    display: inline-block;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(52, 34, 25, 0.72);
+    background: transparent;
+    border: 1px solid rgba(52, 34, 25, 0.22);
+    border-radius: 999px;
+    padding: 3px 12px 2px;
+    margin: 0 0 0.75em;
   }
   #content .pdf-intro-meta {
-    font-size: 0.9375rem;
-    letter-spacing: 0.08em;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: var(--text-muted, #555);
+    color: var(--text-muted, #666);
     margin: 0;
+  }
+  #content .pdf-intro-meta::before,
+  #content .pdf-intro-meta::after {
+    content: "";
+    display: inline-block;
+    width: 30px;
+    height: 1px;
+    margin: 0 10px;
+    vertical-align: middle;
+    background: rgba(52, 34, 25, 0.22);
   }
 
   /* Every section starts its own page in print, so its separator border
@@ -170,6 +217,211 @@ const PRINT_CSS = `
     margin-bottom: 0 !important;
     padding-bottom: 0 !important;
     border-bottom: 0 !important;
+  }
+
+  /* Compact paper rhythm with 10.5pt body type in a 44rem measure,
+     keeping the original type families. */
+  #content {
+    font-size: 17.5px !important;
+    line-height: 1.55 !important;
+  }
+
+  #content p {
+    margin-block: 0.7em !important;
+  }
+
+  #content ul,
+  #content ol {
+    margin-block: 0.5em !important;
+  }
+
+  #content li {
+    margin-block: 0.2em !important;
+  }
+
+  #content h2 {
+    margin-top: 0.85em !important;
+    margin-bottom: 0.5em !important;
+  }
+
+  #content h3 {
+    margin-top: 0.9em !important;
+    margin-bottom: 0.45em !important;
+  }
+
+  #content h4,
+  #content h5,
+  #content h6 {
+    margin-top: 1em !important;
+    margin-bottom: 0.4em !important;
+  }
+
+  /* Helvetica Neue and the system sans stack ship true bold faces; use 700
+     directly instead of non-standard weights such as 650. */
+  #content h2,
+  #content h3,
+  #content h4,
+  #content h5,
+  #content h6 {
+    font-weight: 700 !important;
+  }
+
+  /* The front-matter chapter directory is a navigation list, not reading
+     prose: compact its rhythm and keep each week's links together so the
+     weeks and the reference row do not spill onto an orphan page. */
+  #content .coursebook-section.landing h2#chapters ~ h3 {
+    margin-top: 0.6em !important;
+    margin-bottom: 0.3em !important;
+  }
+
+  #content .coursebook-section.landing h2#chapters ~ ul {
+    margin-block: 0.3em !important;
+    break-inside: avoid;
+  }
+
+  #content .coursebook-section.landing h2#chapters ~ ul > li {
+    margin-block: 0.1em !important;
+  }
+
+  /* Keep a short lead-in sentence with the table it introduces instead of
+     stranding it at the bottom of the previous page. Long paragraphs before
+     figures are allowed to finish naturally; otherwise Chromium pulls their
+     last lines forward with a figure that cannot fit and leaves a large gap. */
+  #content p.figure-lead {
+    break-after: avoid;
+  }
+
+  /* Reference lists are short link directories. Two compact columns keep a
+     chapter's reading list together at the end of the chapter and avoid
+     spilling a few bullets onto a mostly empty tail page. */
+  #content .coursebook-section:not(.landing) h2[id^="references-and-further-reading"] {
+    margin-top: 0.4em !important;
+    margin-bottom: 0.25em !important;
+  }
+
+  #content .coursebook-section:not(.landing) h2[id^="references-and-further-reading"] ~ ul {
+    columns: 2;
+    column-gap: 1.6em;
+    margin-block: 0.2em !important;
+    font-size: 0.92em;
+    line-height: 1.38;
+    break-inside: avoid;
+  }
+
+  #content .coursebook-section:not(.landing) h2[id^="references-and-further-reading"] ~ ul > li {
+    margin-block: 0.08em !important;
+    break-inside: avoid;
+  }
+
+  #content .table-scroll {
+    margin: 0.85em auto !important;
+  }
+
+  #content table {
+    font-family: var(--font-sans) !important;
+    font-size: 0.96em !important;
+  }
+
+  #content table th,
+  #content table td {
+    padding: 8px 11px !important;
+  }
+
+  #content figure.figure,
+  #content .d2-diagram,
+  #content .svg-diagram {
+    margin-block: 0.9em !important;
+  }
+
+  #content .figure-caption {
+    font-family: var(--font-sans) !important;
+    font-size: 0.88em !important;
+    margin-top: 0.5em !important;
+  }
+
+  #content blockquote {
+    margin-block: 0.85em !important;
+  }
+
+  /* The callout label overhangs the top rule. The exporter's print styles
+     give .admonition-wrap a padding band for that overhang; keep that band
+     just large enough to hold the label and zero the frame's own top margin
+     so the two do not stack into a large gap. */
+  #content .admonition-wrap {
+    padding-top: 14px !important;
+  }
+
+  #content .admonition-wrap > blockquote,
+  #content blockquote.admonition {
+    margin-top: 0 !important;
+  }
+
+  #content pre {
+    /* Code uses a slightly wider column than prose so the mono face keeps a
+       comfortable character count while prose lines stay short. */
+    max-width: 44rem !important;
+    margin-inline: auto !important;
+    margin-block: 0.8em !important;
+    padding: 12px 16px !important;
+    /* Reset the screen 0.92em so the nested code size is not squared. */
+    font-size: 1em !important;
+    line-height: 1.45 !important;
+    overflow: visible !important;
+  }
+
+  /* Paper cannot scroll horizontally: wrap long code lines inside the
+     column instead of clipping them at the right page edge. */
+  #content pre code,
+  #content pre.shiki .line {
+    white-space: pre-wrap !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Wrapped continuations hang two characters past the line's own source
+     indentation instead of dropping to column zero and looking like new
+     statements or a loss of Python indentation. The export script sets
+     --line-pad to the line's leading whitespace plus two characters. */
+  #content pre.shiki .line {
+    padding-left: var(--line-pad, 2ch);
+    text-indent: calc(0ch - var(--line-pad, 2ch));
+  }
+
+  /* Language chips are UI chrome; on paper they only add tiny labels and
+     reserve a strip above every code block. */
+  #content pre[data-lang]:not([data-lang="text"])::after {
+    display: none !important;
+  }
+
+  #content pre code {
+    font-size: 0.9em !important;
+  }
+
+  /* On paper, indexed terms are bold where defined; drop the accent dotted
+     underline so definitions do not read like hyperlinks. */
+  #content .idx {
+    text-decoration: none !important;
+  }
+
+  /* Shiki makes each source line a block. A ::before prompt on the code
+     element therefore lands on a line of its own in print; attach it to
+     the first source line instead so it precedes the command. */
+  #content pre.command > code::before {
+    content: none !important;
+  }
+
+  #content pre.command .line:first-child::before {
+    content: "$ ";
+    color: rgba(var(--color-secondary), 0.9);
+    font-weight: 700;
+    font-family: var(--font-mono);
+  }
+
+  /* Inline code should read as monospace text, not a pill in every line. */
+  #content :not(pre) > code {
+    font-size: 0.9em !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border-radius: 0 !important;
   }
 
   /* Answer reveals, relocated to their section's end by
@@ -830,18 +1082,29 @@ function findSectionStartPages(doc, titles) {
   if (!entries) return null;
 
   const starts = [];
+  const squashWhitespace = (value) => value.replace(/\s+/g, "");
   let cursor = 0;
   for (const title of titles) {
     const target = title.trim();
     // Chromium's tagged-PDF outline can corrupt a heading title by repeating
-    // it ("Image CreditsImage Credits") when a print-time font substitution
-    // relayouts the heading, so fall back to a prefix match when no entry
-    // equals the section title.
+    // it ("Image CreditsImage Credits") or dropping a space ("CommandLine")
+    // when a print-time font substitution relayouts the heading, so fall back
+    // to a prefix match or a whitespace-insensitive match when no entry equals
+    // the section title.
     let found = -1;
     for (let i = cursor; i < entries.length; i++) {
       if (entries[i].title.trim() === target) {
         found = i;
         break;
+      }
+    }
+    if (found === -1) {
+      const targetSquashed = squashWhitespace(target);
+      for (let i = cursor; i < entries.length; i++) {
+        if (squashWhitespace(entries[i].title.trim()) === targetSquashed) {
+          found = i;
+          break;
+        }
       }
     }
     if (found === -1) {
@@ -1023,6 +1286,17 @@ async function main() {
           if (block.style.backgroundColor) {
             block.style.setProperty("--shiki-light-bg", block.style.backgroundColor);
           }
+        }
+      });
+
+      // Give every code line a hanging indent that clears its own source
+      // indentation, so wrapped continuations sit two characters further in
+      // instead of falling back to the code box's left edge.
+      await page.evaluate(() => {
+        for (const line of document.querySelectorAll("#content pre.shiki .line")) {
+          const leading = (line.textContent.match(/^[ \t]*/) || [""])[0]
+            .replace(/\t/g, "    ").length;
+          line.style.setProperty("--line-pad", `${leading + 2}ch`);
         }
       });
 
