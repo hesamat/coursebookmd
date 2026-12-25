@@ -110,7 +110,7 @@ Welcome to the course...
 - [Present and Export](chapters/04-present-and-export.md)
 ```
 
-No manifest, no JSON, no config. The link order defines the chapter order.
+No manifest, no JSON, no config. The link order defines the chapter order. A chapter file whose name starts with `00-` is an unnumbered optional prequel: it keeps its listed position and appears in the full book, but does not consume a chapter number.
 
 ### Grouping chapters
 

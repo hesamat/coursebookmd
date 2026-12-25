@@ -306,6 +306,36 @@ describe("coursebook-loader", () => {
       ]);
     });
 
+    it("leaves a 00- optional prequel unnumbered and preserves later chapter numbers", () => {
+      const md = [
+        "# Course",
+        "",
+        "## Chapters",
+        "",
+        "### Optional Prequel",
+        "",
+        "- [A Brief History](chapters/00-history-of-programming.md)",
+        "",
+        "### Week 1",
+        "",
+        "- [Programming Languages](chapters/01-programming-languages.md)",
+        "- [Input and Types](chapters/05-input-and-types.md)",
+      ].join("\n");
+      const result = parseCoursebook(md);
+      expect(result.chapters.map(({ kind, ordinal }) => ({ kind, ordinal }))).toEqual([
+        { kind: "extra", ordinal: null },
+        { kind: "chapter", ordinal: 1 },
+        { kind: "chapter", ordinal: 2 },
+      ]);
+      expect(result.nav).toEqual([
+        { type: "group", title: "Optional Prequel" },
+        { type: "chapter", index: 0 },
+        { type: "group", title: "Week 1" },
+        { type: "chapter", index: 1 },
+        { type: "chapter", index: 2 },
+      ]);
+    });
+
     it("recognizes ./doc-cards.md links as the glossary", () => {
       const md = "# Course\n\n- [Reference](./doc-cards.md)";
       const result = parseCoursebook(md);
@@ -419,6 +449,42 @@ describe("coursebook-loader", () => {
         { type: "chapter", index: 0 },
         { type: "chapter", index: 1 },
         { type: "chapter", index: 2 },
+      ]);
+    });
+
+    it("loads a 00- optional prequel as an unnumbered section before Chapter 1", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((url) =>
+          Promise.resolve({
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            text: () =>
+              Promise.resolve(
+                url === "docs/coursebook.md"
+                  ? "# Course\n\n## Chapters\n\n### Optional Prequel\n\n- [A Brief History](chapters/00-history-of-programming.md)\n\n### Week 1\n\n- [Programming Languages](chapters/01-programming-languages.md)"
+                  : url === "docs/chapters/00-history-of-programming.md"
+                    ? "# A Brief History\n\nPrequel content."
+                    : "# Programming Languages\n\nChapter content.",
+              ),
+          }),
+        ),
+      );
+      const result = await loadCoursebook("docs/coursebook.md");
+      expect(result.chapters).toHaveLength(2);
+      expect(result.chapters[0].kind).toBe("extra");
+      expect(result.chapters[0].ordinal).toBeNull();
+      expect(result.chapters[0].markdown).toContain("Prequel content.");
+      expect(result.chapters.map(({ kind, ordinal }) => ({ kind, ordinal }))).toEqual([
+        { kind: "extra", ordinal: null },
+        { kind: "chapter", ordinal: 1 },
+      ]);
+      expect(result.nav).toEqual([
+        { type: "group", title: "Optional Prequel" },
+        { type: "chapter", index: 0 },
+        { type: "group", title: "Week 1" },
+        { type: "chapter", index: 1 },
       ]);
     });
 
