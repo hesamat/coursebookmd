@@ -20,6 +20,7 @@ vi.mock("../renderer/content-enhancer.js", () => ({
       return Promise.resolve();
     }),
     rehighlight: vi.fn(async () => {}),
+    labelTryItYourselfPrompts: vi.fn(),
     ensureStylesLoaded: vi.fn(async () => {}),
   },
 }));

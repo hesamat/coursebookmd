@@ -361,6 +361,7 @@ export const __test = {
   addFigureCaptions,
   addDiagramCaptions,
   numberFigureCaptions,
+  labelTryItYourselfPrompts,
   classifyTableImages,
   setTableHeaderScopes,
   convertDiagramCodeBlocks,
@@ -547,6 +548,7 @@ function enhanceBlockquotes(rootEl) {
     const kind = isQuote ? "quote" : "custom";
     bq.classList.add("admonition", `admonition-${kind}`);
     bq.dataset.admonition = kind;
+    bq.dataset.admonitionLabel = label;
 
     const title = document.createElement("div");
     title.className = "admonition-title";
@@ -604,6 +606,77 @@ function enhanceBlockquotes(rootEl) {
     wrap.className = "admonition-wrap";
     bq.replaceWith(wrap);
     wrap.appendChild(bq);
+  }
+}
+
+// ---- Try It Yourself prompt labels ----
+
+function normalizedInlineText(value) {
+  return (value || "").trim().replace(/\s+/g, " ");
+}
+
+function chapterNumberForScope(scope) {
+  const ordinal = normalizedInlineText(scope?.dataset?.chapterOrdinal);
+  if (/^\d+$/.test(ordinal)) return ordinal;
+  const heading = scope?.querySelector?.("h1");
+  const number = normalizedInlineText(
+    heading?.querySelector(".heading-number")?.textContent,
+  );
+  return /^\d+$/.test(number) ? number : "";
+}
+
+function answerTitleFor(details) {
+  if (!details) return "";
+  const label = normalizedInlineText(details.getAttribute("data-answer-label"));
+  if (label) {
+    return label.replace(/^answer\b[:\s-]*/i, "").trim() || label;
+  }
+  const summary = normalizedInlineText(
+    details.querySelector(":scope > summary")?.textContent,
+  );
+  if (
+    summary &&
+    !/^(?:(?:show|reveal|view|see|check)\s+)?(?:the\s+)?answer\s*[.:]?$/i.test(summary)
+  ) {
+    return summary;
+  }
+  return "";
+}
+
+/**
+ * Pair Try It Yourself callouts with their adjacent answer reveal, numbering
+ * them per chapter and adding the answer's title to both. The number/title
+ * stays in the prompt in every view; answer cards reuse the same label in
+ * the PDF answers section.
+ * @param {HTMLElement} rootEl
+ */
+function labelTryItYourselfPrompts(rootEl) {
+  if (!rootEl) return;
+  const scopes = rootEl.matches?.(".coursebook-section")
+    ? [rootEl]
+    : Array.from(rootEl.querySelectorAll(".coursebook-section"));
+  const targets = scopes.length > 0 ? scopes : [rootEl];
+
+  for (const scope of targets) {
+    const chapter = chapterNumberForScope(scope);
+    let index = 0;
+    for (const bq of scope.querySelectorAll("blockquote.admonition")) {
+      if (bq.dataset.admonitionLabel !== "try it yourself") continue;
+      index++;
+      const wrapper = bq.closest(".admonition-wrap") || bq;
+      const next = wrapper.nextElementSibling;
+      const answer = next?.matches?.("details.answer-reveal") ? next : null;
+      const title = answer ? answerTitleFor(answer) : "";
+      const number = chapter ? `${chapter}.${index}` : String(index);
+      const label = `Try It Yourself ${number}${title ? ` — ${title}` : ""}`;
+      const titleText = bq.querySelector(".admonition-title-text");
+      if (titleText && titleText.textContent !== label) {
+        titleText.textContent = label;
+      }
+      if (answer && answer.dataset.promptLabel !== label) {
+        answer.dataset.promptLabel = label;
+      }
+    }
   }
 }
 
@@ -1054,6 +1127,10 @@ export class ContentEnhancer {
     numberFigureCaptions(rootEl);
   }
 
+  static labelTryItYourselfPrompts(rootEl) {
+    labelTryItYourselfPrompts(rootEl);
+  }
+
   /**
    * Enhances rendered content with syntax highlighting, math, and diagrams.
    * @param {HTMLElement} rootEl - The root element containing rendered HTML.
@@ -1061,7 +1138,7 @@ export class ContentEnhancer {
    * @param {boolean} [opts.dualTheme] - Highlight code with light and dark
    *   Shiki themes baked as CSS variables (used by the HTML export).
    */
-  static async enhance(rootEl, { dualTheme = false } = {}) {
+  static async enhance(rootEl, { dualTheme = false, skipPromptLabels = false } = {}) {
     if (!rootEl) return;
 
     // KaTeX's CSS+fonts are ~1.3MB inlined in an export, so only load it when
@@ -1120,6 +1197,10 @@ export class ContentEnhancer {
 
     // 4b. Wrap captioned diagrams in <figure> with numbered captions.
     addDiagramCaptions(rootEl);
+
+    // 4c. Number Try It Yourself prompts and mirror their titles onto
+    // paired answer reveals.
+    if (!skipPromptLabels) labelTryItYourselfPrompts(rootEl);
   }
 
   /**

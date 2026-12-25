@@ -6,6 +6,7 @@ const {
   enhanceBlockquotes,
   addFigureCaptions,
   numberFigureCaptions,
+  labelTryItYourselfPrompts,
   setTableHeaderScopes,
 } = __test;
 
@@ -269,6 +270,80 @@ describe("content styling — DOM enhancers", () => {
       numberFigureCaptions(el);
       expect(caption.textContent).toBe("Figure 1. Diagram of the flow");
     });
+  });
+});
+
+describe("labelTryItYourselfPrompts", () => {
+  function promptSection(chapterNumber, prompts) {
+    const items = prompts
+      .map(
+        ([label, summary]) =>
+          "<blockquote><p><strong>Try It Yourself (icon=pencil, color=teal):</strong> Body.</p></blockquote>" +
+          `<details class="answer-reveal"${
+            label ? ` data-answer-label="${label}"` : ""
+          }><summary>${summary}</summary><p>Answer body.</p></details>`,
+      )
+      .join("");
+    return (
+      `<section class="coursebook-section"><h1><span class="heading-number">${chapterNumber} </span>Chapter</h1>` +
+      items +
+      "</section>"
+    );
+  }
+
+  it("numbers prompts per chapter and mirrors the label onto paired answers", () => {
+    const el = container(
+      promptSection(2, [
+        ["From Folder to Program", "Show answer"],
+        ["", "Second Question"],
+      ]),
+    );
+    enhanceBlockquotes(el);
+    labelTryItYourselfPrompts(el);
+
+    const titles = Array.from(
+      el.querySelectorAll(".admonition-title-text"),
+      (title) => title.textContent,
+    );
+    expect(titles).toEqual([
+      "Try It Yourself 2.1 — From Folder to Program",
+      "Try It Yourself 2.2 — Second Question",
+    ]);
+    const answers = el.querySelectorAll("details.answer-reveal");
+    expect(answers[0].dataset.promptLabel).toBe(
+      "Try It Yourself 2.1 — From Folder to Program",
+    );
+    expect(answers[1].dataset.promptLabel).toBe("Try It Yourself 2.2 — Second Question");
+
+    // Re-running updates in place without double-prefixing or renumbering.
+    labelTryItYourselfPrompts(el);
+    expect(el.querySelector(".admonition-title-text").textContent).toBe(
+      "Try It Yourself 2.1 — From Folder to Program",
+    );
+  });
+
+  it("restarts prompt numbering in each chapter", () => {
+    const el = container(
+      promptSection(2, [["Topic A", "Show answer"]]) +
+        promptSection(3, [["Topic B", "Show answer"]]),
+    );
+    enhanceBlockquotes(el);
+    labelTryItYourselfPrompts(el);
+    expect(
+      Array.from(
+        el.querySelectorAll(".admonition-title-text"),
+        (title) => title.textContent,
+      ),
+    ).toEqual(["Try It Yourself 2.1 — Topic A", "Try It Yourself 3.1 — Topic B"]);
+  });
+
+  it("leaves non-Try-It-Yourself callouts untouched", () => {
+    const el = container(
+      "<blockquote><p><strong>Heads up (icon=flame, color=amber):</strong> Careful.</p></blockquote>",
+    );
+    enhanceBlockquotes(el);
+    labelTryItYourselfPrompts(el);
+    expect(el.querySelector(".admonition-title-text").textContent).toBe("Heads Up");
   });
 });
 

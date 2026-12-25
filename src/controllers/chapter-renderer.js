@@ -828,11 +828,12 @@ export function createChapterRenderer(deps) {
         }
         resolveContentRefs(wrapper, contentPath);
         await resolveLocalImages(wrapper);
-        await ContentEnhancer.enhance(wrapper);
+        await ContentEnhancer.enhance(wrapper, { skipPromptLabels: true });
         wrapper.replaceWith(...wrapper.childNodes);
       }
       ContentEnhancer.renumberFigureCaptions(section);
     }
+    ContentEnhancer.labelTryItYourselfPrompts(section);
   }
 
   // Full section re-render — the pre-optimization pipeline, kept as the

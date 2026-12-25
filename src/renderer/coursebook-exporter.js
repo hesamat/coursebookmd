@@ -77,6 +77,9 @@ export async function exportCoursebookHtml(
   // Extras (companions appended from non-bullet links) stay unnumbered.
   const allRendered = [landing, ...renderedChapters.map((r) => r.rendered)];
   applyContinuousSectionNumbers(allRendered, { chapters: coursebook.chapters });
+  for (const { container } of allRendered) {
+    ContentEnhancer.labelTryItYourselfPrompts(container);
+  }
 
   // KaTeX's stylesheet embeds its fonts as URLs that get inlined as data
   // URIs during CSS extraction, so only load it when the book actually
@@ -193,6 +196,7 @@ export async function exportSingleHtml(title, markdown, resolveAsset, previews =
     docCards,
   });
   applyContinuousSectionNumbers([rendered]);
+  ContentEnhancer.labelTryItYourselfPrompts(rendered.container);
   if (rendered.container.querySelector(".katex")) {
     await ContentEnhancer.ensureStylesLoaded();
   }
@@ -284,7 +288,7 @@ async function renderSection(
     }
   }
 
-  await ContentEnhancer.enhance(container, { dualTheme });
+  await ContentEnhancer.enhance(container, { dualTheme, skipPromptLabels: true });
 
   await inlineImages(container, resolveAsset);
   await awaitImageLoads(container);
