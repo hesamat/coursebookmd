@@ -16,6 +16,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import { PDFArray, PDFDocument, PDFName, StandardFonts, rgb } from "pdf-lib";
@@ -41,6 +43,93 @@ const PDF_DEFAULT_ZOOM = 0.8;
 // align with the content column: 672 CSS px * 0.75pt/px * scale 0.8.
 const CONTENT_MEASURE_PT = 403.2;
 
+const require = createRequire(import.meta.url);
+
+/**
+ * Embed the IBM Plex print fonts in the PDF styling so exports are
+ * independent of fonts installed on the exporting machine. Fontsource
+ * packages ship the WOFF2 subsets and their licenses.
+ */
+function embeddedFontFace(family, packageName, file, weight, style = "normal") {
+  const fontPath = require.resolve(`${packageName}/files/${file}`);
+  const data = readFileSync(fontPath).toString("base64");
+  return `@font-face {
+    font-family: "${family}";
+    src: url("data:font/woff2;base64,${data}") format("woff2");
+    font-weight: ${weight};
+    font-style: ${style};
+    font-display: block;
+  }`;
+}
+
+const PRINT_FONT_FACES = [
+  embeddedFontFace(
+    "IBM Plex Serif",
+    "@fontsource/ibm-plex-serif",
+    "ibm-plex-serif-latin-400-normal.woff2",
+    400,
+  ),
+  embeddedFontFace(
+    "IBM Plex Serif",
+    "@fontsource/ibm-plex-serif",
+    "ibm-plex-serif-latin-400-italic.woff2",
+    400,
+    "italic",
+  ),
+  embeddedFontFace(
+    "IBM Plex Serif",
+    "@fontsource/ibm-plex-serif",
+    "ibm-plex-serif-latin-700-normal.woff2",
+    700,
+  ),
+  embeddedFontFace(
+    "IBM Plex Serif",
+    "@fontsource/ibm-plex-serif",
+    "ibm-plex-serif-latin-700-italic.woff2",
+    700,
+    "italic",
+  ),
+  embeddedFontFace(
+    "IBM Plex Sans",
+    "@fontsource/ibm-plex-sans",
+    "ibm-plex-sans-latin-400-normal.woff2",
+    400,
+  ),
+  embeddedFontFace(
+    "IBM Plex Sans",
+    "@fontsource/ibm-plex-sans",
+    "ibm-plex-sans-latin-400-italic.woff2",
+    400,
+    "italic",
+  ),
+  embeddedFontFace(
+    "IBM Plex Sans",
+    "@fontsource/ibm-plex-sans",
+    "ibm-plex-sans-latin-700-normal.woff2",
+    700,
+  ),
+  embeddedFontFace(
+    "IBM Plex Sans",
+    "@fontsource/ibm-plex-sans",
+    "ibm-plex-sans-latin-700-italic.woff2",
+    700,
+    "italic",
+  ),
+  embeddedFontFace(
+    "IBM Plex Mono",
+    "@fontsource/ibm-plex-mono",
+    "ibm-plex-mono-latin-400-normal.woff2",
+    400,
+  ),
+  embeddedFontFace(
+    "IBM Plex Mono",
+    "@fontsource/ibm-plex-mono",
+    "ibm-plex-mono-latin-400-italic.woff2",
+    400,
+    "italic",
+  ),
+].join("\n");
+
 /**
  * Print-time CSS injected after the document's own print stylesheet. It
  * only tweaks rendering details (color fidelity, code-block line layout)
@@ -51,6 +140,8 @@ const CONTENT_MEASURE_PT = 403.2;
  * linearizing sections, avoiding bad page breaks).
  */
 const PRINT_CSS = `
+${PRINT_FONT_FACES}
+
   html,
   body,
   #content {
@@ -58,6 +149,13 @@ const PRINT_CSS = `
     -webkit-font-smoothing: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+    font-synthesis: none !important;
+  }
+
+  html *,
+  body *,
+  #content * {
+    font-synthesis: none !important;
   }
 
   #content pre.shiki code {
@@ -85,15 +183,30 @@ const PRINT_CSS = `
      like every other content child. */
   #content {
     --content-measure: 42rem;
+    --font-serif: "IBM Plex Serif", Georgia, serif !important;
+    --font-sans: "IBM Plex Sans", Helvetica, Arial, sans-serif !important;
+    --font-mono: "IBM Plex Mono", Menlo, monospace !important;
+    font-family: var(--font-serif) !important;
   }
 
-  /* Original coursebook voice: system sans for prose and UI labels, Charter
-     for quote text, Helvetica Neue for chapter titles and cover labels,
-     Fira Code for code. */
+  /* Print voice: IBM Plex Serif for prose and quote text, Helvetica Neue
+     for headings and cover labels, IBM Plex Sans for labels, tables, and
+     captions, and IBM Plex Mono for code. */
+  #content h1,
+  #content h2,
+  #content h3,
+  #content h4,
+  #content h5,
+  #content h6,
   #content .chapter-kicker,
   #content .coursebook-section:not(.landing) h1,
-  #content .pdf-intro {
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  #content .pdf-intro,
+  #content .pdf-answers-title {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+  }
+
+  #content .pdf-answer-label {
+    font-family: var(--font-sans) !important;
   }
 
   /* Reading-app navigation state must never print: the active-heading
@@ -228,6 +341,34 @@ const PRINT_CSS = `
 
   #content p {
     margin-block: 0.7em !important;
+    text-align: justify;
+    text-justify: inter-word;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+    hyphenate-limit-chars: 8 4 3;
+  }
+
+  /* Keep non-prose blocks ragged-right: justifying callouts, answer panels,
+     and list items would stretch their shorter lines and look cramped. */
+  #content blockquote p,
+  #content .admonition-wrap p,
+  #content .pdf-answer-block p,
+  #content li p {
+    text-align: left !important;
+    hyphens: manual !important;
+    -webkit-hyphens: manual !important;
+  }
+
+  /* Do not hyphenate code tokens or links inside justified prose. */
+  #content :not(pre) > code,
+  #content a {
+    hyphens: none !important;
+    -webkit-hyphens: none !important;
+  }
+
+  #content a {
+    text-decoration: underline !important;
+    text-underline-offset: 0.15em;
   }
 
   #content ul,
@@ -276,24 +417,14 @@ const PRINT_CSS = `
 
   #content .coursebook-section.landing h2#chapters ~ ul {
     margin-block: 0.3em !important;
-    break-inside: avoid;
   }
 
   #content .coursebook-section.landing h2#chapters ~ ul > li {
     margin-block: 0.1em !important;
   }
 
-  /* Keep a short lead-in sentence with the table it introduces instead of
-     stranding it at the bottom of the previous page. Long paragraphs before
-     figures are allowed to finish naturally; otherwise Chromium pulls their
-     last lines forward with a figure that cannot fit and leaves a large gap. */
-  #content p.figure-lead {
-    break-after: avoid;
-  }
-
-  /* Reference lists are short link directories. Two compact columns keep a
-     chapter's reading list together at the end of the chapter and avoid
-     spilling a few bullets onto a mostly empty tail page. */
+  /* Reference lists are short link directories. Two compact columns keep the
+     chapter's reading list at the end of the chapter. */
   #content .coursebook-section:not(.landing) h2[id^="references-and-further-reading"] {
     margin-top: 0.4em !important;
     margin-bottom: 0.25em !important;
@@ -305,12 +436,10 @@ const PRINT_CSS = `
     margin-block: 0.2em !important;
     font-size: 0.92em;
     line-height: 1.38;
-    break-inside: avoid;
   }
 
   #content .coursebook-section:not(.landing) h2[id^="references-and-further-reading"] ~ ul > li {
     margin-block: 0.08em !important;
-    break-inside: avoid;
   }
 
   #content .table-scroll {
@@ -339,6 +468,13 @@ const PRINT_CSS = `
     margin-top: 0.5em !important;
   }
 
+  /* Full-book chapter list page numbers. */
+  #content .pdf-toc-page {
+    float: right;
+    color: var(--text-muted, #666);
+    font-variant-numeric: tabular-nums;
+  }
+
   #content blockquote {
     margin-block: 0.85em !important;
   }
@@ -359,13 +495,13 @@ const PRINT_CSS = `
   #content pre {
     /* Code uses a slightly wider column than prose so the mono face keeps a
        comfortable character count while prose lines stay short. */
-    max-width: 44rem !important;
+    max-width: 44.5rem !important;
     margin-inline: auto !important;
-    margin-block: 0.8em !important;
-    padding: 12px 16px !important;
+    margin-block: 1em !important;
+    padding: 16px 20px !important;
     /* Reset the screen 0.92em so the nested code size is not squared. */
     font-size: 1em !important;
-    line-height: 1.45 !important;
+    line-height: 1.55 !important;
     overflow: visible !important;
   }
 
@@ -445,7 +581,6 @@ const PRINT_CSS = `
     border: 1px solid #444;
     background: #f4f4f4;
     margin-bottom: 1em;
-    break-inside: avoid;
   }
   #content .pdf-answer-label {
     font-weight: 700;
@@ -925,6 +1060,56 @@ function readStructure(page) {
   });
 }
 
+function addLandingTocPageNumbers(page, sections) {
+  return page.evaluate(
+    (ids) => {
+      const wanted = new Set(ids);
+      let added = 0;
+      const links = document.querySelectorAll(
+        '#content .coursebook-section.landing h2#chapters ~ ul a[href^="#"]',
+      );
+      for (const link of links) {
+        const target = decodeURIComponent(link.getAttribute("href").slice(1));
+        if (!wanted.has(target)) continue;
+        const item = link.closest("li");
+        if (!item || item.querySelector(":scope > .pdf-toc-page")) continue;
+        const pageNumber = document.createElement("span");
+        pageNumber.className = "pdf-toc-page";
+        pageNumber.dataset.tocTarget = target;
+        pageNumber.textContent = "000";
+        item.appendChild(pageNumber);
+        added++;
+      }
+      return added;
+    },
+    sections.map((section) => section.id),
+  );
+}
+
+function updateTocPageNumbers(page, scopeSelector, pageNumbers) {
+  return page.evaluate(
+    ([selector, numbers]) => {
+      const scope = document.querySelector(selector);
+      if (!scope) return 0;
+      let updated = 0;
+      for (const element of scope.querySelectorAll(".pdf-toc-page[data-toc-target]")) {
+        const target = element.dataset.tocTarget;
+        if (Object.hasOwn(numbers, target)) {
+          element.textContent = String(numbers[target]);
+          updated++;
+        }
+      }
+      return updated;
+    },
+    [scopeSelector, pageNumbers],
+  );
+}
+
+async function readSectionStarts(pdfPath, titles) {
+  const doc = await PDFDocument.load(await fs.readFile(pdfPath));
+  return findSectionStartPages(doc, titles);
+}
+
 async function applyScopeAndSettle(page, wantedIds) {
   return page.evaluate(async (wantedList) => {
     const wanted = wantedList ? new Set(wantedList) : null;
@@ -1137,9 +1322,24 @@ function findSectionStartPages(doc, titles) {
  * keeps the bookmarks, link targets, and accessibility tag tree Chromium
  * produced.
  */
+function applyPdfMetadata(doc, courseTitle) {
+  doc.setTitle(courseTitle);
+  doc.setAuthor("Hesam Alizadeh");
+  doc.setSubject("COMP 1510: Programming Methods coursebook");
+  doc.setKeywords(["COMP 1510", "Python", "programming", "coursebook", "BCIT"]);
+  doc.setLanguage("en-CA");
+}
+
+async function writePdfMetadata(pdfPath, courseTitle) {
+  const doc = await PDFDocument.load(await fs.readFile(pdfPath));
+  applyPdfMetadata(doc, courseTitle);
+  await fs.writeFile(pdfPath, await doc.save());
+}
+
 async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
   const bytes = await fs.readFile(pdfPath);
   const doc = await PDFDocument.load(bytes);
+  applyPdfMetadata(doc, courseTitle);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const total = pages.length;
@@ -1294,8 +1494,10 @@ async function main() {
       // instead of falling back to the code box's left edge.
       await page.evaluate(() => {
         for (const line of document.querySelectorAll("#content pre.shiki .line")) {
-          const leading = (line.textContent.match(/^[ \t]*/) || [""])[0]
-            .replace(/\t/g, "    ").length;
+          const leading = (line.textContent.match(/^[ \t]*/) || [""])[0].replace(
+            /\t/g,
+            "    ",
+          ).length;
           line.style.setProperty("--line-pad", `${leading + 2}ch`);
         }
       });
@@ -1334,6 +1536,7 @@ async function main() {
         institution,
         campus,
       });
+      await addLandingTocPageNumbers(page, structure);
       for (const output of outputs) {
         const included = output.wanted
           ? structure.filter((section) => output.wanted.includes(section.id))
@@ -1365,7 +1568,26 @@ async function main() {
         if (!options.noIndex) {
           appendedIndex = await appendFilteredIndex(page);
         }
+        const needsTocNumbers = !output.wanted;
         await printToPdf(page, output.file, options.format);
+        if (needsTocNumbers) {
+          const starts = await readSectionStarts(
+            output.file,
+            included.map((section) => section.title),
+          );
+          if (!starts) {
+            console.warn(
+              `Skipping chapter-list page numbers for ${output.file}: could not locate every section heading in the PDF outline.`,
+            );
+          } else {
+            const pageNumbers = {};
+            included.forEach((section, index) => {
+              pageNumbers[section.id] = starts[index] + 1;
+            });
+            await updateTocPageNumbers(page, ".coursebook-section.landing", pageNumbers);
+            await printToPdf(page, output.file, options.format);
+          }
+        }
         if (hasIntro) {
           await page.evaluate(() =>
             document.querySelector("#content .pdf-intro")?.remove(),
@@ -1389,6 +1611,8 @@ async function main() {
             intro: hasIntro,
             sections: stampSections,
           });
+        } else {
+          await writePdfMetadata(output.file, courseTitle);
         }
         console.log(`Created ${output.file} from ${included.length} section(s).`);
       }
