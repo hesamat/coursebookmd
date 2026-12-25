@@ -246,4 +246,121 @@ describe("relocateAnswerReveals (PDF preparation)", () => {
     // No exact References section: the group stays at the very end.
     expect(section.lastElementChild).toBe(section.querySelector(".pdf-answers"));
   });
+
+  it("places answers before the nested References wrapper of the exported page", () => {
+    document.body.innerHTML = `
+      <div id="content">
+        <section class="coursebook-section" id="ch">
+          <section>
+            <h1><span class="heading-number">4 </span>Operators</h1>
+            <p>Prompt.</p>
+            <details class="answer-reveal" data-answer-label="4.2 Operators">
+              <summary>Show answer</summary>
+              <p>The answer.</p>
+            </details>
+          </section>
+          <section>
+            <h2><span class="heading-number">4.1 </span>Precedence</h2>
+            <p>Subsection content.</p>
+          </section>
+          <section id="refs-wrapper">
+            <h2><span class="heading-number">4.9 </span>References and Further Reading</h2>
+            <ul><li>Citation.</li></ul>
+          </section>
+        </section>
+      </div>`;
+    expect(relocateAnswerReveals(document)).toBe(1);
+
+    const chapter = document.querySelector("#ch");
+    const group = chapter.querySelector(":scope > .pdf-answers");
+    const refsWrapper = document.querySelector("#refs-wrapper");
+    expect(group).not.toBeNull();
+    // Direct child of the chapter section, immediately before the whole
+    // References wrapper (not nested inside it before the h2).
+    expect(group.nextElementSibling).toBe(refsWrapper);
+    expect(chapter.lastElementChild).toBe(refsWrapper);
+    expect(refsWrapper.querySelector(".pdf-answers")).toBeNull();
+  });
+
+  it("ignores a mid-chapter References heading and appends at the end", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal"><summary>Show answer</summary><p>A.</p></details>
+        <h2>References and Further Reading</h2>
+        <p>Mid-chapter references.</p>
+        <h2>Summary</h2>
+        <p>Closing section.</p>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const section = document.querySelector(".coursebook-section");
+    // The References heading is not the trailing heading, so the group
+    // goes at the very end (after Summary), not before References.
+    expect(section.lastElementChild).toBe(section.querySelector(".pdf-answers"));
+    expect(section.querySelector(".pdf-answers").textContent).not.toContain(
+      "Mid-chapter references.",
+    );
+  });
+
+  it("does not treat headings inside disclosures as the trailing References section", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <details class="answer-reveal" data-answer-label="1.1 Q">
+          <summary>Show answer</summary>
+          <h2>References</h2>
+          <p>Cited inside the answer.</p>
+        </details>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    const section = document.querySelector(".coursebook-section");
+    const group = section.querySelector(".pdf-answers");
+    expect(section.lastElementChild).toBe(group);
+    // The reveal's own heading moved into the answer block as content.
+    expect(group.querySelector(".pdf-answer-block h2").textContent).toBe("References");
+  });
+
+  it("handles label and generic-summary variants", () => {
+    document.body.innerHTML = `
+      <div id="content">
+        <section class="coursebook-section" id="a">
+          <h1>A</h1>
+          <details class="answer-reveal" data-answer-label="Answer">
+            <summary>Show answer</summary><p>x</p>
+          </details>
+        </section>
+        <section class="coursebook-section" id="b">
+          <h1>B</h1>
+          <details class="answer-reveal" data-answer-label="answer - 4.2">
+            <summary>Show answer</summary><p>x</p>
+          </details>
+        </section>
+        <section class="coursebook-section" id="c">
+          <h1>C</h1>
+          <details class="answer-reveal">
+            <summary>Show the answer</summary><p>x</p>
+          </details>
+        </section>
+        <section class="coursebook-section" id="d">
+          <h1>D</h1>
+          <details class="answer-reveal">
+            <summary>Show answer:</summary><p>x</p>
+          </details>
+        </section>
+        <section class="coursebook-section" id="e">
+          <h1>E</h1>
+          <details class="answer-reveal">
+            <summary>Question 5</summary><p>x</p>
+          </details>
+        </section>
+      </div>`;
+    expect(relocateAnswerReveals(document)).toBe(5);
+    const labelOf = (id) =>
+      document.querySelector(`#${id} .pdf-answer-label`).textContent;
+    expect(labelOf("a")).toBe("Answer");
+    expect(labelOf("b")).toBe("answer - 4.2");
+    expect(labelOf("c")).toBe("Answer");
+    expect(labelOf("d")).toBe("Answer");
+    expect(labelOf("e")).toBe("Answer: Question 5");
+  });
 });

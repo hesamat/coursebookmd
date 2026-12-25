@@ -774,6 +774,37 @@ test.describe("HTML export", () => {
     await expect(panel).toContainText("Done in");
   });
 
+  test("answer-reveal disclosures stay inline and collapsed in the app and HTML export", async ({
+    page,
+  }) => {
+    await page.goto("/#rich-content");
+    const appSection = page.locator("#rich-content");
+    await expect(appSection).toBeVisible({ timeout: 60000 });
+    const appReveal = appSection.locator("details.answer-reveal");
+    await expect(appReveal).toHaveCount(1);
+    await expect(appReveal.locator("summary")).toHaveText("Show answer");
+    await expect(appReveal).not.toHaveAttribute("open", "");
+    await expect(appReveal).toContainText("produces");
+    expect(await appReveal.evaluate((el) => el.open)).toBe(false);
+    await expect(appSection.locator(".pdf-answers")).toHaveCount(0);
+    const appOrdinary = appSection.locator("details:not(.answer-reveal)");
+    await expect(appOrdinary.first()).not.toHaveAttribute("open", "");
+
+    const target = await getSharedExport(page);
+    await page.goto(`file://${target}#rich-content`);
+    const exportedSection = page.locator("#rich-content");
+    await exportedSection.waitFor({ state: "visible", timeout: 30000 });
+    const exportedReveal = exportedSection.locator("details.answer-reveal");
+    await expect(exportedReveal).toHaveCount(1);
+    await expect(exportedReveal.locator("summary")).toHaveText("Show answer");
+    await expect(exportedReveal).not.toHaveAttribute("open", "");
+    await expect(exportedReveal).toContainText("produces");
+    expect(await exportedReveal.evaluate((el) => el.open)).toBe(false);
+    await expect(exportedSection.locator(".pdf-answers")).toHaveCount(0);
+    const exportedOrdinary = exportedSection.locator("details:not(.answer-reveal)");
+    await expect(exportedOrdinary.first()).not.toHaveAttribute("open", "");
+  });
+
   test("the exported viewer moves between chapters with N/P", async ({ page }) => {
     await loadSharedExport(page);
     await expect(page.locator("#chapterList .chapter-item-wrapper").first()).toBeVisible({

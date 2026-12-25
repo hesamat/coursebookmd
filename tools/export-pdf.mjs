@@ -172,7 +172,7 @@ const PRINT_CSS = `
     border-bottom: 0 !important;
   }
 
-  /* Answer reveals, relocated to their chapter's end by
+  /* Answer reveals, relocated to their section's end by
      relocateAnswerReveals: static labelled blocks, no disclosure
      chrome. Near-black/gray styling stays distinct and legible in
      grayscale print. The title is a styled div, not a heading, so it
@@ -206,8 +206,11 @@ const PRINT_CSS = `
     margin-left: 12px;
     margin-right: 12px;
   }
-  #content .pdf-answer-block > :not(.pdf-answer-label):first-of-type {
+  #content .pdf-answer-label + * {
     margin-top: 0.6em;
+  }
+  #content .pdf-answer-block > :not(.pdf-answer-label):last-child {
+    margin-bottom: 0.6em;
   }
 `;
 
@@ -1024,7 +1027,7 @@ async function main() {
       });
 
       // Answer reveals print as static blocks collected at their
-      // chapter's end (see tools/answer-reveals.mjs). Runs once on the
+      // section's end (see tools/answer-reveals.mjs). Runs once on the
       // loaded page like the other prep transforms: relocation moves
       // nodes inside their own section, so per-output scoping below
       // (whole sections shown/hidden) keeps them correct in every
@@ -1032,7 +1035,7 @@ async function main() {
       // Playwright can serialize it into the page.
       const relocatedAnswers = await page.evaluate(relocateAnswerReveals);
       if (relocatedAnswers > 0) {
-        console.log(`Relocated ${relocatedAnswers} answer reveal(s) to chapter ends.`);
+        console.log(`Relocated ${relocatedAnswers} answer reveal(s) to section ends.`);
       }
 
       // Remaining disclosures are interactive in the exported HTML, but a

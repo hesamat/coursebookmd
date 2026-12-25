@@ -5,7 +5,7 @@
  * In the app and exported HTML they behave like any other disclosure
  * (inline, collapsed). For PDF, each reveal is moved out of its inline
  * position to the end of its enclosing coursebook section — before a
- * trailing References heading when the chapter has one — converted to
+ * trailing References heading when the section has one — converted to
  * a static labelled block under a generated "Answers" heading, with
  * source order preserved. Ordinary `<details>` are untouched.
  *
@@ -24,11 +24,19 @@ export function relocateAnswerReveals(doc = document) {
   function answerLabel(details, summary) {
     const attr = normalizedText(details.getAttribute("data-answer-label"));
     if (attr) {
-      return /^answer\b\s*:/i.test(attr) ? attr : `Answer: ${attr}`;
+      // A label that already starts with "Answer" is used as authored
+      // ("Answer", "answer - 4.2", "Answer: 9.1 Foo") instead of doubled.
+      return /^answer\b/i.test(attr) ? attr : `Answer: ${attr}`;
     }
     const summaryText = summary ? normalizedText(summary.textContent) : "";
-    // "Show answer" (and kin) is the generic control name, not a label.
-    if (summaryText && !/^(show|reveal)?\s*answer$/i.test(summaryText)) {
+    // Generic control names ("Show answer", "Show the answer", "Reveal
+    // answer:", ...) are not labels.
+    if (
+      summaryText &&
+      !/^(?:(?:show|reveal|view|see|check)\s+)?(?:the\s+)?answer\s*[.:]?$/i.test(
+        summaryText,
+      )
+    ) {
       return `Answer: ${summaryText}`;
     }
     return "Answer";
@@ -52,17 +60,23 @@ export function relocateAnswerReveals(doc = document) {
   let relocated = 0;
   for (const [host, list] of byHost) {
     // Answers go before a trailing References section when the chapter
-    // has one: an h2+ heading titled "References" (optionally numbered,
-    // e.g. "4.9 References", carrying a trailing colon, or in longer
-    // forms like "References and Further Reading"). Captured before
-    // the moves below; re-checked against the host afterwards in case
-    // the heading itself was inside a relocated reveal.
-    const referencesHeading = [...host.querySelectorAll("h2, h3, h4, h5, h6")].find(
-      (heading) =>
-        /^(?:[\d.]+\s+)?(?:references?(?:\s+(?:and|&)\s+further\s+reading|\s+list)?|further\s+reading|bibliography)\.?:?$/i.test(
-          normalizedText(heading.textContent),
-        ),
+    // has one. Only the last top-level heading of the section counts
+    // (headings inside disclosures or reveals are body content, not the
+    // chapter's trailing section): an h2+ heading titled "References"
+    // (optionally numbered, e.g. "4.9 References", carrying a trailing
+    // colon, or in longer forms like "References and Further Reading").
+    const topLevelHeadings = [...host.querySelectorAll("h1, h2, h3, h4, h5, h6")].filter(
+      (heading) => !heading.closest("details"),
     );
+    const lastHeading = topLevelHeadings[topLevelHeadings.length - 1];
+    const referencesHeading =
+      lastHeading &&
+      /^H[2-6]$/.test(lastHeading.tagName) &&
+      /^(?:[\d.]+\s+)?(?:references?(?:\s+(?:and|&)\s+further\s+reading|\s+list)?|further\s+reading|bibliography)\.?:?$/i.test(
+        normalizedText(lastHeading.textContent),
+      )
+        ? lastHeading
+        : null;
 
     const group = doc.createElement("div");
     group.className = "pdf-answers";
@@ -93,12 +107,16 @@ export function relocateAnswerReveals(doc = document) {
       relocated++;
     }
 
-    if (
-      referencesHeading &&
-      host.contains(referencesHeading) &&
-      referencesHeading.parentNode
-    ) {
-      referencesHeading.parentNode.insertBefore(group, referencesHeading);
+    // Insert the group before the References block as a whole: the h2
+    // lives in a nested wrapper section in the real exported page, and
+    // the group belongs after that section's preceding content, not
+    // inside the References wrapper.
+    let insertBefore = referencesHeading;
+    while (insertBefore && insertBefore.parentNode !== host) {
+      insertBefore = insertBefore.parentNode;
+    }
+    if (insertBefore && insertBefore.parentNode === host) {
+      host.insertBefore(group, insertBefore);
     } else {
       host.appendChild(group);
     }

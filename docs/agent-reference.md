@@ -51,8 +51,8 @@ dev-server boot and the fresh-bundle check. The print CSS the PDF tool injects
 (color fidelity, code-line layout, and the `pdf-scoped`/`pdf-include` subset
 mechanism) lives in that tool only — the exporter and the viewer runtime know
 nothing about it. PDF preparation also relocates `details.answer-reveal`
-blocks to their chapter's end (before a trailing References heading when
-present) as static labelled blocks under a generated
+blocks to their enclosing section's end (before a trailing References
+heading when present) as static labelled blocks under a generated
 “Answers” heading (`tools/answer-reveals.mjs`, run once before the outputs
 loop so presets/scoped outputs stay correct; the app and HTML export keep
 them inline and collapsed). It pins `data-theme="light"` and copies Shiki's inline light
