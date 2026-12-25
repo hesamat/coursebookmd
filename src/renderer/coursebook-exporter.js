@@ -1371,13 +1371,6 @@ function getExportOverridesCss() {
         break-before: page;
       }
 
-      #content pre,
-      #content figure,
-      #content table,
-      #content blockquote {
-        break-inside: avoid;
-      }
-
       /* Paper cannot scroll: let a wide table lay out at its natural width
          instead of being clipped by its on-screen scroll container. */
       #content .table-scroll {
@@ -1402,7 +1395,6 @@ function getExportOverridesCss() {
          screen; on paper the band's padding takes that spacing over, so
          the frame's margin is zeroed inside it. */
       #content .admonition-wrap {
-        break-inside: avoid;
         padding-top: 24px;
       }
 
