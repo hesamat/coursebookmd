@@ -20,9 +20,18 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
-import { PDFArray, PDFDocument, PDFName, StandardFonts, rgb } from "pdf-lib";
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  StandardFonts,
+  beginMarkedContent,
+  endMarkedContent,
+  rgb,
+} from "pdf-lib";
 import { exportHtmlFromMarkdown } from "./export-html.mjs";
 import { relocateAnswerReveals } from "./answer-reveals.mjs";
+import { applyPdfMetadata, writePdfMetadata } from "./pdf-metadata.mjs";
 
 const PDF_SCALE = 0.8;
 const PDF_MARGINS = {
@@ -63,58 +72,6 @@ function embeddedFontFace(family, packageName, file, weight, style = "normal") {
 }
 
 const PRINT_FONT_FACES = [
-  embeddedFontFace(
-    "IBM Plex Serif",
-    "@fontsource/ibm-plex-serif",
-    "ibm-plex-serif-latin-400-normal.woff2",
-    400,
-  ),
-  embeddedFontFace(
-    "IBM Plex Serif",
-    "@fontsource/ibm-plex-serif",
-    "ibm-plex-serif-latin-400-italic.woff2",
-    400,
-    "italic",
-  ),
-  embeddedFontFace(
-    "IBM Plex Serif",
-    "@fontsource/ibm-plex-serif",
-    "ibm-plex-serif-latin-700-normal.woff2",
-    700,
-  ),
-  embeddedFontFace(
-    "IBM Plex Serif",
-    "@fontsource/ibm-plex-serif",
-    "ibm-plex-serif-latin-700-italic.woff2",
-    700,
-    "italic",
-  ),
-  embeddedFontFace(
-    "IBM Plex Sans",
-    "@fontsource/ibm-plex-sans",
-    "ibm-plex-sans-latin-400-normal.woff2",
-    400,
-  ),
-  embeddedFontFace(
-    "IBM Plex Sans",
-    "@fontsource/ibm-plex-sans",
-    "ibm-plex-sans-latin-400-italic.woff2",
-    400,
-    "italic",
-  ),
-  embeddedFontFace(
-    "IBM Plex Sans",
-    "@fontsource/ibm-plex-sans",
-    "ibm-plex-sans-latin-700-normal.woff2",
-    700,
-  ),
-  embeddedFontFace(
-    "IBM Plex Sans",
-    "@fontsource/ibm-plex-sans",
-    "ibm-plex-sans-latin-700-italic.woff2",
-    700,
-    "italic",
-  ),
   embeddedFontFace(
     "IBM Plex Mono",
     "@fontsource/ibm-plex-mono",
@@ -183,15 +140,12 @@ ${PRINT_FONT_FACES}
      like every other content child. */
   #content {
     --content-measure: 42rem;
-    --font-serif: "IBM Plex Serif", Georgia, serif !important;
-    --font-sans: "IBM Plex Sans", Helvetica, Arial, sans-serif !important;
     --font-mono: "IBM Plex Mono", Menlo, monospace !important;
-    font-family: var(--font-serif) !important;
   }
 
-  /* Print voice: IBM Plex Serif for prose and quote text, Helvetica Neue
-     for headings and cover labels, IBM Plex Sans for labels, tables, and
-     captions, and IBM Plex Mono for code. */
+  /* Print voice: system sans for prose, labels, tables, and captions,
+     Helvetica Neue for headings and cover labels, Charter for quote text,
+     and IBM Plex Mono for code. */
   #content h1,
   #content h2,
   #content h3,
@@ -203,10 +157,6 @@ ${PRINT_FONT_FACES}
   #content .pdf-intro,
   #content .pdf-answers-title {
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
-  }
-
-  #content .pdf-answer-label {
-    font-family: var(--font-sans) !important;
   }
 
   /* Reading-app navigation state must never print: the active-heading
@@ -1322,20 +1272,6 @@ function findSectionStartPages(doc, titles) {
  * keeps the bookmarks, link targets, and accessibility tag tree Chromium
  * produced.
  */
-function applyPdfMetadata(doc, courseTitle) {
-  doc.setTitle(courseTitle);
-  doc.setAuthor("Hesam Alizadeh");
-  doc.setSubject("COMP 1510: Programming Methods coursebook");
-  doc.setKeywords(["COMP 1510", "Python", "programming", "coursebook", "BCIT"]);
-  doc.setLanguage("en-CA");
-}
-
-async function writePdfMetadata(pdfPath, courseTitle) {
-  const doc = await PDFDocument.load(await fs.readFile(pdfPath));
-  applyPdfMetadata(doc, courseTitle);
-  await fs.writeFile(pdfPath, await doc.save());
-}
-
 async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
   const bytes = await fs.readFile(pdfPath);
   const doc = await PDFDocument.load(bytes);
@@ -1352,6 +1288,7 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
     console.warn(
       `Skipping header/footer for ${pdfPath}: could not locate every section heading in the PDF outline.`,
     );
+    await fs.writeFile(pdfPath, await doc.save());
     return false;
   }
 
@@ -1368,6 +1305,10 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
     const range = ranges.findLast((entry) => entry.firstPage <= index);
     // Align stamps with the centered content column.
     const inset = Math.max(PAGE_INSET, (width - CONTENT_MEASURE_PT) / 2);
+
+    // Header/footer stamps are decorative pagination content, not part of the
+    // tagged book structure Chromium produced.
+    page.pushOperators(beginMarkedContent("Artifact"));
 
     const pageLabel = `Page ${index + 1} of ${total}`;
     page.drawText(pageLabel, {
@@ -1390,26 +1331,31 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
       });
     }
 
-    if (index === range.firstPage) return;
+    if (index !== range.firstPage) {
+      let label = sanitizePdfText(range.label);
+      const maxLabelWidth = width - 2 * inset - courseWidth - 24;
+      while (
+        label &&
+        font.widthOfTextAtSize(label, HEADER_FONT_SIZE) > maxLabelWidth
+      ) {
+        label = label.slice(0, -1);
+      }
+      if (label !== range.label) {
+        label = label.replace(/[\s-]+$/, "") + "...";
+      }
 
-    let label = sanitizePdfText(range.label);
-    const maxLabelWidth = width - 2 * inset - courseWidth - 24;
-    while (label && font.widthOfTextAtSize(label, HEADER_FONT_SIZE) > maxLabelWidth) {
-      label = label.slice(0, -1);
-    }
-    if (label !== range.label) {
-      label = label.replace(/[\s-]+$/, "") + "...";
+      if (label) {
+        page.drawText(label, {
+          x: width - inset - font.widthOfTextAtSize(label, HEADER_FONT_SIZE),
+          y: height - 40,
+          size: HEADER_FONT_SIZE,
+          font,
+          color: HEADER_TEXT_COLOR,
+        });
+      }
     }
 
-    if (label) {
-      page.drawText(label, {
-        x: width - inset - font.widthOfTextAtSize(label, HEADER_FONT_SIZE),
-        y: height - 40,
-        size: HEADER_FONT_SIZE,
-        font,
-        color: HEADER_TEXT_COLOR,
-      });
-    }
+    page.pushOperators(endMarkedContent());
   });
 
   // Open at 80% zoom by default (honored by viewers that apply the
