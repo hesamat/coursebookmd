@@ -130,6 +130,19 @@ describe("relocateAnswerReveals (PDF preparation)", () => {
     );
   });
 
+  it("uses the paired Try It Yourself prompt label for the answer card", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <details class="answer-reveal" data-prompt-label="Try It Yourself 2.1 — From Folder to Program" data-answer-label="From Folder to Program">
+          <summary>Show answer</summary><p>Body.</p>
+        </details>
+      </section></div>`;
+    relocateAnswerReveals(document);
+    expect(document.querySelector(".pdf-answer-label").textContent).toBe(
+      "Try It Yourself 2.1 — From Folder to Program",
+    );
+  });
+
   it("falls back to plain Answer when there is no label or summary", () => {
     document.body.innerHTML = `
       <div id="content"><section class="coursebook-section">

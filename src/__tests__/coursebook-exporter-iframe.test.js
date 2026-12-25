@@ -6,6 +6,7 @@ vi.mock("../renderer/content-enhancer.js", () => ({
   ContentEnhancer: {
     enhance: vi.fn(async () => {}),
     rehighlight: vi.fn(async () => {}),
+    labelTryItYourselfPrompts: vi.fn(),
     ensureStylesLoaded: vi.fn(async () => {}),
   },
 }));

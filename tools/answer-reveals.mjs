@@ -22,6 +22,8 @@ export function relocateAnswerReveals(doc = document) {
   }
 
   function answerLabel(details, summary) {
+    const promptLabel = normalizedText(details.getAttribute("data-prompt-label"));
+    if (promptLabel) return promptLabel;
     const attr = normalizedText(details.getAttribute("data-answer-label"));
     if (attr) {
       // A label that already starts with "Answer" is used as authored
