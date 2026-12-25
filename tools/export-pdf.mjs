@@ -24,11 +24,11 @@ import {
   PDFArray,
   PDFDocument,
   PDFName,
-  StandardFonts,
   beginMarkedContent,
   endMarkedContent,
   rgb,
 } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
 import { exportHtmlFromMarkdown } from "./export-html.mjs";
 import { relocateAnswerReveals } from "./answer-reveals.mjs";
 import { applyPdfMetadata, writePdfMetadata } from "./pdf-metadata.mjs";
@@ -55,9 +55,9 @@ const CONTENT_MEASURE_PT = 403.2;
 const require = createRequire(import.meta.url);
 
 /**
- * Embed the IBM Plex print fonts in the PDF styling so exports are
- * independent of fonts installed on the exporting machine. Fontsource
- * packages ship the WOFF2 subsets and their licenses.
+ * Embed the print fonts in the PDF styling so exports are independent of
+ * fonts installed on the exporting machine. Fontsource packages ship the
+ * WOFF2 subsets and their licenses.
  */
 function embeddedFontFace(family, packageName, file, weight, style = "normal") {
   const fontPath = require.resolve(`${packageName}/files/${file}`);
@@ -73,19 +73,74 @@ function embeddedFontFace(family, packageName, file, weight, style = "normal") {
 
 const PRINT_FONT_FACES = [
   embeddedFontFace(
-    "IBM Plex Mono",
-    "@fontsource/ibm-plex-mono",
-    "ibm-plex-mono-latin-400-normal.woff2",
+    "STIX Two Text",
+    "@fontsource/stix-two-text",
+    "stix-two-text-latin-400-normal.woff2",
     400,
   ),
   embeddedFontFace(
-    "IBM Plex Mono",
-    "@fontsource/ibm-plex-mono",
-    "ibm-plex-mono-latin-400-italic.woff2",
+    "STIX Two Text",
+    "@fontsource/stix-two-text",
+    "stix-two-text-latin-400-italic.woff2",
     400,
     "italic",
   ),
+  embeddedFontFace(
+    "STIX Two Text",
+    "@fontsource/stix-two-text",
+    "stix-two-text-latin-700-normal.woff2",
+    700,
+  ),
+  embeddedFontFace(
+    "STIX Two Text",
+    "@fontsource/stix-two-text",
+    "stix-two-text-latin-700-italic.woff2",
+    700,
+    "italic",
+  ),
+  embeddedFontFace(
+    "Source Sans 3",
+    "@fontsource/source-sans-3",
+    "source-sans-3-latin-400-normal.woff2",
+    400,
+  ),
+  embeddedFontFace(
+    "Source Sans 3",
+    "@fontsource/source-sans-3",
+    "source-sans-3-latin-400-italic.woff2",
+    400,
+    "italic",
+  ),
+  embeddedFontFace(
+    "Source Sans 3",
+    "@fontsource/source-sans-3",
+    "source-sans-3-latin-700-normal.woff2",
+    700,
+  ),
+  embeddedFontFace(
+    "Source Sans 3",
+    "@fontsource/source-sans-3",
+    "source-sans-3-latin-700-italic.woff2",
+    700,
+    "italic",
+  ),
+  embeddedFontFace(
+    "Fira Code",
+    "@fontsource/fira-code",
+    "fira-code-latin-400-normal.woff2",
+    400,
+  ),
+  embeddedFontFace(
+    "Fira Code",
+    "@fontsource/fira-code",
+    "fira-code-latin-700-normal.woff2",
+    700,
+  ),
 ].join("\n");
+
+const HEADER_FONT_BYTES = readFileSync(
+  new URL("../src/assets/fonts/SourceSans3-Regular.ttf", import.meta.url),
+);
 
 /**
  * Print-time CSS injected after the document's own print stylesheet. It
@@ -140,12 +195,14 @@ ${PRINT_FONT_FACES}
      like every other content child. */
   #content {
     --content-measure: 42rem;
-    --font-mono: "IBM Plex Mono", Menlo, monospace !important;
+    --font-serif: "STIX Two Text", Georgia, serif !important;
+    --font-sans: "Source Sans 3", Arial, sans-serif !important;
+    --font-mono: "Fira Code", Menlo, monospace !important;
+    font-family: var(--font-serif) !important;
   }
 
-  /* Print voice: system sans for prose, labels, tables, and captions,
-     Helvetica Neue for headings and cover labels, Charter for quote text,
-     and IBM Plex Mono for code. */
+  /* Print voice: STIX Two Text for prose and quote text, Source Sans 3 for
+     headings, labels, tables, and captions, and Fira Code for code. */
   #content h1,
   #content h2,
   #content h3,
@@ -155,8 +212,9 @@ ${PRINT_FONT_FACES}
   #content .chapter-kicker,
   #content .coursebook-section:not(.landing) h1,
   #content .pdf-intro,
-  #content .pdf-answers-title {
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif !important;
+  #content .pdf-answers-title,
+  #content .pdf-answer-label {
+    font-family: var(--font-sans) !important;
   }
 
   /* Reading-app navigation state must never print: the active-heading
@@ -200,7 +258,6 @@ ${PRINT_FONT_FACES}
     padding: 0 0 1em;
     text-align: center;
     border-bottom: 1px solid rgba(52, 34, 25, 0.16);
-    break-inside: avoid;
   }
   #content .pdf-intro-course {
     font-size: 1.875rem;
@@ -282,8 +339,7 @@ ${PRINT_FONT_FACES}
     border-bottom: 0 !important;
   }
 
-  /* Compact paper rhythm with 10.5pt body type in a 44rem measure,
-     keeping the original type families. */
+  /* Compact paper rhythm in a 42rem measure. */
   #content {
     font-size: 17.5px !important;
     line-height: 1.55 !important;
@@ -347,8 +403,8 @@ ${PRINT_FONT_FACES}
     margin-bottom: 0.4em !important;
   }
 
-  /* Helvetica Neue and the system sans stack ship true bold faces; use 700
-     directly instead of non-standard weights such as 650. */
+  /* Static heading and UI faces ship true bold files; use 700 directly
+     instead of non-standard weights such as 650. */
   #content h2,
   #content h3,
   #content h4,
@@ -1276,7 +1332,8 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
   const bytes = await fs.readFile(pdfPath);
   const doc = await PDFDocument.load(bytes);
   applyPdfMetadata(doc, courseTitle);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
+  doc.registerFontkit(fontkit);
+  const font = await doc.embedFont(HEADER_FONT_BYTES, { subset: true });
   const pages = doc.getPages();
   const total = pages.length;
 
@@ -1334,10 +1391,7 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
     if (index !== range.firstPage) {
       let label = sanitizePdfText(range.label);
       const maxLabelWidth = width - 2 * inset - courseWidth - 24;
-      while (
-        label &&
-        font.widthOfTextAtSize(label, HEADER_FONT_SIZE) > maxLabelWidth
-      ) {
+      while (label && font.widthOfTextAtSize(label, HEADER_FONT_SIZE) > maxLabelWidth) {
         label = label.slice(0, -1);
       }
       if (label !== range.label) {
