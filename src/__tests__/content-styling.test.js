@@ -1,8 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { renderMarkdown } from "../renderer/markdown-renderer.js";
+import { renderMarkdown, sanitizeHtml } from "../renderer/markdown-renderer.js";
 import { __test } from "../renderer/content-enhancer.js";
 
-const { enhanceBlockquotes, addFigureCaptions, setTableHeaderScopes } = __test;
+const {
+  enhanceBlockquotes,
+  addFigureCaptions,
+  numberFigureCaptions,
+  setTableHeaderScopes,
+} = __test;
 
 function container(html) {
   const el = document.createElement("div");
@@ -63,6 +68,42 @@ describe("content styling — markdown rendering", () => {
       const el = container(renderMarkdown(table));
       expect(el.querySelectorAll(".table-scroll")).toHaveLength(1);
       expect(el.querySelector(".table-scroll .table-scroll")).toBeNull();
+    });
+
+    it("renders a Table: line directly before a table as its caption", () => {
+      const el = container(
+        renderMarkdown(
+          "Table: **Escape** sequences\n\n| Sequence | Meaning |\n| --- | --- |\n| `\\n` | Newline |",
+        ),
+      );
+      const table = el.querySelector("table");
+      const caption = table.querySelector(":scope > caption");
+      expect(caption).not.toBeNull();
+      expect(caption.innerHTML).toBe("<strong>Escape</strong> sequences");
+      expect(el.querySelector("p")).toBeNull();
+      expect(table.getAttribute("data-src-line")).toBe("3");
+    });
+
+    it("accepts the : caption prefix as well", () => {
+      const el = container(
+        renderMarkdown(": Caption text\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"),
+      );
+      expect(el.querySelector("table > caption").textContent).toBe("Caption text");
+    });
+
+    it("keeps a rendered caption through sanitization", () => {
+      const html = sanitizeHtml(
+        renderMarkdown("Table: Safe caption\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"),
+      );
+      expect(html).toContain("<caption>Safe caption</caption>");
+    });
+
+    it("leaves tables without a caption marker unchanged", () => {
+      const el = container(
+        renderMarkdown("A note before the table.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |"),
+      );
+      expect(el.querySelector("table caption")).toBeNull();
+      expect(el.querySelector("p").textContent).toBe("A note before the table.");
     });
   });
 });
@@ -216,6 +257,18 @@ describe("content styling — DOM enhancers", () => {
       addFigureCaptions(el);
       expect(el.querySelector("figure")).toBeNull();
     });
+
+    it("uses the source alt in the caption without repeating it on the image", () => {
+      const el = container('<p><img alt="Diagram of the flow" src="a.png"></p>');
+      addFigureCaptions(el);
+      const img = el.querySelector("figure img");
+      const caption = el.querySelector(".figure-caption");
+      expect(caption.textContent).toBe("Figure 1. Diagram of the flow");
+      expect(img.getAttribute("alt")).toBe("");
+      // Renumbering must keep the caption after the image alt was cleared.
+      numberFigureCaptions(el);
+      expect(caption.textContent).toBe("Figure 1. Diagram of the flow");
+    });
   });
 });
 
@@ -231,6 +284,16 @@ describe("setTableHeaderScopes", () => {
       Array.from(el.querySelectorAll("thead th"), (th) => th.getAttribute("scope")),
     ).toEqual(["col", "col"]);
     expect(el.querySelector("tbody th").getAttribute("scope")).toBe("row");
+  });
+
+  it("keeps header cells that already define a scope", () => {
+    const el = container(
+      '<table><thead><tr><th scope="colgroup">Group</th></tr></thead>' +
+        '<tbody><tr><th scope="rowgroup">Row</th><td>1</td></tr></tbody></table>',
+    );
+    setTableHeaderScopes(el);
+    expect(el.querySelector("thead th").getAttribute("scope")).toBe("colgroup");
+    expect(el.querySelector("tbody th").getAttribute("scope")).toBe("rowgroup");
   });
 });
 

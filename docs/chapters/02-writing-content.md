@@ -59,12 +59,16 @@ Mark purposefully: a few key terms per section are worth more than every repeate
 
 ## Tables
 
+Table: Supported Markdown features
+
 | Feature     | Supported | Notes                     |
 | ----------- | --------- | ------------------------- |
 | Headings    | Yes       | Up to three levels        |
 | Lists       | Yes       | Nested and numbered       |
 | Tables      | Yes       | Standard Markdown         |
 | Blockquotes | Yes       | Styled with a left border |
+
+Prefix a table with a single `Table: ...` line to render a `<caption>` above it and give the table an accessible name. Captions accept inline Markdown; `: ...` works as an equivalent prefix.
 
 Compared to ==lists==, tables add a second dimension: each row can carry its own notes.
 

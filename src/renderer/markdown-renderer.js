@@ -82,9 +82,60 @@ for (const type of SOURCE_BLOCK_TOKENS) {
 // of the rendered markup (not added later by the DOM enhancer) so the live
 // preview, the editor's in-place reconciliation, and the standalone export
 // all build identical structure.
-md.renderer.rules.table_open = (tokens, idx, options, _env, self) => {
+//
+// A single-line paragraph immediately before a table that starts with
+// `Table: ` (or `: `) becomes the table's <caption>; tables without one are
+// rendered unchanged.
+function stripTableCaptionPrefix(inline) {
+  const raw = inline.content;
+  if (!raw || raw.includes("\n")) return false;
+  const match = raw.match(/^((?:Table:\s+|:\s+))(\S.*)$/);
+  if (!match) return false;
+  let prefixLength = match[1].length;
+  for (const child of inline.children || []) {
+    if (prefixLength <= 0) break;
+    if (child.type !== "text") break;
+    const take = Math.min(child.content.length, prefixLength);
+    child.content = child.content.slice(take);
+    prefixLength -= take;
+  }
+  inline.content = match[2];
+  inline.children = (inline.children || []).filter(
+    (child) => child.type !== "text" || child.content !== "",
+  );
+  return true;
+}
+
+function tableCaptionRule(state) {
+  const tokens = state.tokens;
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "table_open" || i < 3) continue;
+    const open = tokens[i - 3];
+    const inline = tokens[i - 2];
+    const close = tokens[i - 1];
+    if (
+      open.type !== "paragraph_open" ||
+      inline.type !== "inline" ||
+      close.type !== "paragraph_close"
+    ) {
+      continue;
+    }
+    if (!stripTableCaptionPrefix(inline)) continue;
+    tokens[i].meta = { ...(tokens[i].meta || {}), captionInline: inline };
+    tokens.splice(i - 3, 3);
+    i -= 3;
+  }
+}
+
+md.core.ruler.push("table_caption", tableCaptionRule);
+
+md.renderer.rules.table_open = (tokens, idx, options, env, self) => {
   annotateSourceLine(tokens[idx]);
-  return `<div class="table-scroll">${self.renderToken(tokens, idx, options)}`;
+  const caption = tokens[idx].meta?.captionInline;
+  const captionHtml = caption
+    ? `<caption>${self.renderInline(caption.children ?? [], options, env)}</caption>`
+    : "";
+  return `<div class="table-scroll">${self.renderToken(tokens, idx, options)}${captionHtml}`;
 };
 
 md.renderer.rules.table_close = (tokens, idx, options, _env, self) =>

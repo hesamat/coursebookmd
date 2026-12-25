@@ -116,7 +116,7 @@ eval.style: { fill: "#ffe0b2"; stroke: "#f57c00" }
 read -> eval
 ```
 
-Captions are specified as `caption="..."` in the fence info-string. Each captioned diagram gets a sequential numbered label (`Figure 1.`, `Figure 2.`) just like images.
+Captions are specified as `caption="..."` in the fence info-string. Each captioned diagram gets a sequential numbered label (`Figure 1.`, `Figure 2.`) just like images. When a diagram needs a longer accessible description, add `description="..."` to the same fence info-string; the SVG exposes it through `aria-describedby` without repeating the caption.
 
 ## Custom SVG
 

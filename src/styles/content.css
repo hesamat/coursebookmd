@@ -173,6 +173,15 @@
   margin: 0;
 }
 
+#content table caption {
+  caption-side: top;
+  padding: 0 0 8px;
+  color: var(--text-medium);
+  font-size: 0.9em;
+  font-style: italic;
+  text-align: left;
+}
+
 /* On a phone, auto table layout compresses a wide table to one narrow word
    per column instead of overflowing, so the is-scrollable hint below never
    fires and rows read as tall slivers. Tables with three or more columns

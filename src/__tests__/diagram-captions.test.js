@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { renderMarkdown } from "../renderer/markdown-renderer.js";
 import { __test } from "../renderer/content-enhancer.js";
 
-const { addDiagramCaptions, addFigureCaptions } = __test;
+const { addDiagramCaptions, addFigureCaptions, convertDiagramCodeBlocks } = __test;
 
 function container(html) {
   const el = document.createElement("div");
@@ -103,6 +104,55 @@ describe("addDiagramCaptions", () => {
     expect(figures[0].querySelector("figcaption").id).not.toBe(
       figures[1].querySelector("figcaption").id,
     );
+    figures.forEach((figure) => {
+      const svg = figure.querySelector("svg");
+      expect(svg.hasAttribute("aria-label")).toBe(false);
+      expect(svg.querySelector("title")).toBeNull();
+      expect(figure.querySelector(".diagram-description")).toBeNull();
+    });
+  });
+
+  it("associates an optional description without repeating the caption", () => {
+    const el = container(
+      '<div class="d2-diagram" data-source="x" data-caption="Data flow" ' +
+        'data-description="Inputs move left to right through three stages.">' +
+        '<svg viewBox="0 0 100 50"></svg></div>',
+    );
+    addDiagramCaptions(el);
+
+    const figure = el.querySelector("figure.figure");
+    const caption = figure.querySelector("figcaption.figure-caption");
+    const svg = figure.querySelector("svg");
+    const description = figure.querySelector(".diagram-description");
+    expect(caption.textContent).toBe("Figure 1. Data flow");
+    expect(description).not.toBeNull();
+    expect(description.hidden).toBe(true);
+    expect(description.textContent).toBe(
+      "Inputs move left to right through three stages.",
+    );
+    expect(description.id).toBeTruthy();
+    expect(svg.getAttribute("role")).toBe("img");
+    expect(svg.getAttribute("aria-labelledby")).toBe(caption.id);
+    expect(svg.getAttribute("aria-describedby")).toBe(description.id);
+    expect(svg.hasAttribute("aria-label")).toBe(false);
+    expect(svg.querySelector("title")).toBeNull();
+
+    // Re-running the enhancer keeps one description element with the same id.
+    addDiagramCaptions(el);
+    expect(el.querySelectorAll(".diagram-description")).toHaveLength(1);
+    expect(el.querySelector(".diagram-description").id).toBe(description.id);
+  });
+
+  it("reads diagram description metadata from the fence info-string", () => {
+    const el = container(
+      renderMarkdown(
+        '```d2 caption="Data flow" description="Inputs move left to right"\na -> b\n```',
+      ),
+    );
+    convertDiagramCodeBlocks(el);
+    const diagram = el.querySelector(".d2-diagram");
+    expect(diagram.getAttribute("data-caption")).toBe("Data flow");
+    expect(diagram.getAttribute("data-description")).toBe("Inputs move left to right");
   });
 
   it("skips diagrams without a caption", () => {

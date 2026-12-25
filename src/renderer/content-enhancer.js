@@ -614,6 +614,10 @@ function enhanceBlockquotes(rootEl) {
  * numbered <figcaption> ("Figure 1.", "Figure 2.", ...). Numbering is
  * sequential within each chapter and resets at every coursebook section.
  *
+ * The source Markdown still requires descriptive alt text; the rendered image
+ * clears its alt attribute because the generated figcaption carries that same
+ * description, so assistive tech announces it once.
+ *
  * A "block image" is an <img> that is the sole content of its parent <p>.
  * Inline images (logos, icons, images mixed with text) are left alone.
  * @param {HTMLElement} rootEl
@@ -636,6 +640,7 @@ function addFigureCaptions(rootEl) {
     const figure = document.createElement("figure");
     figure.className = "figure";
     figure.dataset.generatedCaption = "";
+    figure.dataset.captionText = alt;
     // The wrapped <p> may carry a data-src-line source annotation (see
     // markdown-renderer.js); move it to the figure so source jumps resolve.
     if (parent.dataset.srcLine !== undefined) {
@@ -643,6 +648,7 @@ function addFigureCaptions(rootEl) {
     }
     parent.replaceWith(figure);
     figure.appendChild(img);
+    img.setAttribute("alt", "");
     const caption = document.createElement("figcaption");
     caption.className = "figure-caption";
     figure.appendChild(caption);
@@ -681,15 +687,45 @@ function addDiagramCaptions(rootEl) {
 
 let figureCaptionIdCounter = 0;
 
-function ensureFigureCaptionId(caption) {
-  if (caption.id) return caption.id;
+function uniqueFigureId(prefix) {
   let id;
   do {
     figureCaptionIdCounter += 1;
-    id = `figure-caption-${figureCaptionIdCounter}`;
+    id = `${prefix}-${figureCaptionIdCounter}`;
   } while (document.getElementById(id));
-  caption.id = id;
   return id;
+}
+
+function ensureFigureCaptionId(caption) {
+  if (caption.id) return caption.id;
+  caption.id = uniqueFigureId("figure-caption");
+  return caption.id;
+}
+
+function syncDiagramDescription(figure, diagram, svg, captionId) {
+  const description = (diagram.dataset.description || "").trim();
+  let descriptionEl = figure.querySelector(":scope > .diagram-description");
+  if (!description) {
+    const oldId = descriptionEl?.id;
+    descriptionEl?.remove();
+    if (oldId && svg.getAttribute("aria-describedby") === oldId) {
+      svg.removeAttribute("aria-describedby");
+    }
+    return;
+  }
+  if (!descriptionEl) {
+    descriptionEl = document.createElement("p");
+    descriptionEl.className = "diagram-description";
+    descriptionEl.hidden = true;
+    figure.appendChild(descriptionEl);
+  }
+  if (!descriptionEl.id) {
+    descriptionEl.id = uniqueFigureId(`${captionId}-description`);
+  }
+  if (descriptionEl.textContent !== description) {
+    descriptionEl.textContent = description;
+  }
+  svg.setAttribute("aria-describedby", descriptionEl.id);
 }
 
 function numberFigureCaptions(rootEl) {
@@ -706,7 +742,9 @@ function numberFigureCaptions(rootEl) {
       const caption = figure.querySelector(":scope > figcaption.figure-caption");
       const image = figure.querySelector(":scope > img");
       const diagram = figure.querySelector(":scope > .d2-diagram, :scope > .svg-diagram");
-      const text = image ? (image.alt || "").trim() : diagram?.dataset.caption;
+      const text = image
+        ? (figure.dataset.captionText ?? image.alt ?? "").trim()
+        : diagram?.dataset.caption;
       if (!caption || !text) continue;
       figureNumber++;
       caption.textContent = `Figure ${figureNumber}. ${text}`;
@@ -717,6 +755,7 @@ function numberFigureCaptions(rootEl) {
           svg.setAttribute("role", "img");
           svg.setAttribute("aria-labelledby", captionId);
           svg.removeAttribute("aria-label");
+          syncDiagramDescription(figure, diagram, svg, captionId);
         }
       }
     }
@@ -740,6 +779,17 @@ async function ensureKatex() {
 // ---- Diagrams ----
 
 /**
+ * Read a quoted or unquoted attribute from a fence info-string.
+ * @param {string} info
+ * @param {string} name
+ */
+function readFenceAttribute(info, name) {
+  const match = info.match(new RegExp(`\\b${name}\\s*=\\s*(?:(["'])(.*?)\\1|(\\S+))`));
+  if (!match) return "";
+  return match[2] !== undefined ? match[2] : match[3];
+}
+
+/**
  * Convert D2 and SVG code blocks to diagram containers before Shiki
  * highlighting runs, so they are not rendered as source code.
  * @param {HTMLElement} rootEl
@@ -756,16 +806,13 @@ function convertDiagramCodeBlocks(rootEl) {
       if (!source) continue;
       // Extract info-string (fence metadata) like caption="...".
       const info = pre.getAttribute("data-info") || "";
-      const captionMatch = info.match(/\bcaption\s*=\s*(?:(["'])(.*?)\1|(\S+))/);
-      const caption = captionMatch
-        ? captionMatch[2] !== undefined
-          ? captionMatch[2]
-          : captionMatch[3]
-        : "";
+      const caption = readFenceAttribute(info, "caption");
+      const description = readFenceAttribute(info, "description");
       const div = document.createElement("div");
       div.className = className;
       div.setAttribute("data-source", source);
       if (caption) div.setAttribute("data-caption", caption);
+      if (description) div.setAttribute("data-description", description);
       // height=<len> overrides the diagram cap (--diagram-max-height) for
       // this fence; the custom property inherits to the svg. Bare numbers
       // are pixels, other CSS lengths pass through, "none" lifts the cap,
