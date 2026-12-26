@@ -17,7 +17,7 @@ import {
   toggleInputPanel,
 } from "./renderer/code-run-ui.js";
 import { attachMediaZoom } from "./core/media-zoom.js";
-import { ThemeManager } from "./core/theme-manager.js";
+import { ThemeManager, PALETTES, PALETTE_LABELS } from "./core/theme-manager.js";
 import { icon, hydrateIcons } from "./core/icon.js";
 import {
   loadCollapsedGroups,
@@ -52,6 +52,8 @@ let chapterNav;
 let prevChapterBtn;
 let nextChapterBtn;
 let themeToggleBtn;
+let paletteToggleBtn;
+let paletteMenu;
 let sidebarToggleBtn;
 let tocPane;
 let shortcutsSheet;
@@ -65,6 +67,7 @@ let searchResults;
 // instead of a generic one. Null when the export has no usable book id —
 // the theme then just follows the OS preference like before.
 let themeStorageKey = null;
+let paletteStorageKey = null;
 
 function readSavedTheme() {
   if (!themeStorageKey) return null;
@@ -83,6 +86,25 @@ function saveTheme(theme) {
   } catch {
     // Storage unavailable (private mode, blocked) — the choice just does
     // not persist and the next load falls back to the OS preference.
+  }
+}
+
+function readSavedPalette() {
+  if (!paletteStorageKey) return null;
+  try {
+    const saved = localStorage.getItem(paletteStorageKey);
+    return PALETTES.includes(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePalette(palette) {
+  if (!paletteStorageKey) return;
+  try {
+    localStorage.setItem(paletteStorageKey, palette);
+  } catch {
+    // Storage unavailable — the choice works for this session only.
   }
 }
 
@@ -121,6 +143,8 @@ function getDomRefs() {
   prevChapterBtn = document.getElementById("prevChapterBtn");
   nextChapterBtn = document.getElementById("nextChapterBtn");
   themeToggleBtn = document.getElementById("themeToggleBtn");
+  paletteToggleBtn = document.getElementById("paletteToggleBtn");
+  paletteMenu = document.getElementById("paletteMenu");
   sidebarToggleBtn = document.getElementById("sidebarToggleBtn");
   tocPane = document.getElementById("tocPane");
   shortcutsSheet = document.getElementById("shortcutsSheet");
@@ -141,10 +165,14 @@ function init(config) {
   // across books on the shared file:// localStorage. toggleTheme() above
   // persists the light/dark choice under the per-book key instead.
   ThemeManager.setPersistenceEnabled(false);
-  ThemeManager.lockPalette(config.palette);
-  // Boot order: the reader's saved choice wins, then the viewer's own
-  // reading mode, then the export-time theme as the fallback.
+  // Per-book keys keep file:// localStorage from leaking choices between
+  // exported books (and from the live app's generic palette key).
   themeStorageKey = config.bookId ? `cb-theme:${config.bookId}` : null;
+  paletteStorageKey = config.bookId ? `cb-palette:${config.bookId}` : null;
+  const bootPalette = readSavedPalette() ?? config.palette ?? "espresso";
+  ThemeManager.lockPalette(bootPalette);
+  // Boot order for theme: the reader's saved choice wins, then the viewer's
+  // own reading mode, then the export-time theme as the fallback.
   let bootTheme = config.theme ?? "light";
   const savedTheme = readSavedTheme();
   if (savedTheme) {
@@ -159,7 +187,7 @@ function init(config) {
     }
   }
   ThemeManager.applyTheme(bootTheme);
-  ThemeManager.applyPalette(config.palette ?? "warm-graphite");
+  ThemeManager.applyPalette(bootPalette);
 
   getDomRefs();
   scrollSpy = createScrollSpy({
@@ -194,6 +222,7 @@ function init(config) {
   // the first heading rather than a heading the scroll-spy happens to see.
   scrollSpy.update({ lockNavigator: true });
   setupThemeToggle();
+  setupPalettePicker();
   setupCopyButtons();
   setupRunButtons();
   setupEditHighlighting();
@@ -596,6 +625,68 @@ function setupThemeToggle() {
   themeToggleBtn?.addEventListener("click", () => {
     toggleTheme();
   });
+}
+
+function updatePalettePicker() {
+  if (!paletteMenu || !paletteToggleBtn) return;
+  const current = ThemeManager.getPalette();
+  for (const option of paletteMenu.querySelectorAll("[data-palette]")) {
+    const active = option.getAttribute("data-palette") === current;
+    option.classList.toggle("active", active);
+    option.setAttribute("aria-pressed", String(active));
+  }
+  const label = PALETTE_LABELS[current] ?? current;
+  paletteToggleBtn.setAttribute("aria-label", `Color theme: ${label}`);
+  paletteToggleBtn.title = `Color theme: ${label}`;
+}
+
+function setPaletteMenuOpen(open) {
+  if (!paletteMenu || !paletteToggleBtn) return;
+  paletteMenu.classList.toggle("hidden", !open);
+  paletteToggleBtn.setAttribute("aria-expanded", String(open));
+}
+
+function setupPalettePicker() {
+  if (!paletteToggleBtn || !paletteMenu) return;
+
+  paletteToggleBtn.addEventListener("click", () => {
+    setPaletteMenuOpen(paletteMenu.classList.contains("hidden"));
+  });
+
+  paletteMenu.addEventListener("click", (event) => {
+    const option = event.target.closest("[data-palette]");
+    if (!option) return;
+    const palette = option.getAttribute("data-palette");
+    if (!PALETTES.includes(palette)) return;
+    ThemeManager.lockPalette(palette);
+    ThemeManager.applyPalette(palette);
+    savePalette(palette);
+    updatePalettePicker();
+    setPaletteMenuOpen(false);
+    paletteToggleBtn.focus();
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!paletteMenu || paletteMenu.classList.contains("hidden")) return;
+    if (event.target.closest(".export-palette")) return;
+    setPaletteMenuOpen(false);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      !paletteMenu ||
+      paletteMenu.classList.contains("hidden")
+    ) {
+      return;
+    }
+    event.preventDefault();
+    setPaletteMenuOpen(false);
+    paletteToggleBtn?.focus();
+  });
+
+  updatePalettePicker();
+  setPaletteMenuOpen(false);
 }
 
 function navigateFromHash() {

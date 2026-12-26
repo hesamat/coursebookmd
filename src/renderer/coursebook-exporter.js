@@ -20,7 +20,7 @@ import {
 } from "../core/section-numbering.js";
 import { slugifyForId, resolveContentRefs } from "../core/utils.js";
 import { buildRegistry, getActiveDocCards, getDocCardByUrl } from "../core/doc-cards.js";
-import { ThemeManager } from "../core/theme-manager.js";
+import { ThemeManager, PALETTES, PALETTE_LABELS } from "../core/theme-manager.js";
 import { addReadingAids } from "../core/reading-aids.js";
 import { buildIndexSection, collectIndexedTerms } from "../core/indexed-terms.js";
 import runtimeSource from "../../dist/export-runtime.iife.js?raw";
@@ -779,6 +779,31 @@ ${sectionHtml}
 <div id="tocScrim" class="toc-scrim" aria-hidden="true"></div>
 
 <div class="action-cluster">
+  <div class="export-palette">
+    <button
+      id="paletteToggleBtn"
+      class="icon-btn action-cluster__btn"
+      type="button"
+      aria-label="Color theme"
+      aria-haspopup="true"
+      aria-expanded="false"
+      aria-controls="paletteMenu"
+      title="Color theme"
+    >
+      <i data-icon="palette" data-size="md"></i>
+    </button>
+    <div
+      id="paletteMenu"
+      class="export-palette__menu hidden"
+      role="group"
+      aria-label="Color theme"
+    >
+      <div class="export-palette__heading">Color theme</div>
+      <div class="export-palette__grid">
+        ${paletteOptionsHtml(palette)}
+      </div>
+    </div>
+  </div>
   <button
     id="themeToggleBtn"
     class="icon-btn action-cluster__btn"
@@ -796,6 +821,38 @@ ${cloneExportChrome()}
 ${mobileSidebarScript()}
 </body>
 </html>`;
+}
+
+const PALETTE_SWATCH_CLASSES = {
+  espresso: "espresso",
+  copper: "copper",
+  "warm-graphite": "teal",
+  indigo: "blue",
+  "blue-slate": "ocean",
+  forest: "forest",
+  burgundy: "burgundy",
+  charcoal: "charcoal",
+};
+
+/** Palette picker options for the standalone export action cluster. */
+function paletteOptionsHtml(currentPalette) {
+  return PALETTES.map((key) => {
+    const swatch = PALETTE_SWATCH_CLASSES[key] ?? "espresso";
+    const label = PALETTE_LABELS[key] ?? key;
+    const active = key === currentPalette;
+    return `<button
+          class="export-palette__option${active ? " active" : ""}"
+          type="button"
+          data-palette="${key}"
+          aria-pressed="${active}"
+        >
+          <span
+            class="settings-palette__swatch settings-palette__swatch--${swatch}"
+            aria-hidden="true"
+          ></span>
+          <span class="export-palette__label">${escapeHtml(label)}</span>
+        </button>`;
+  }).join("\n        ");
 }
 
 /**
@@ -1317,6 +1374,88 @@ function getExportOverridesCss() {
 
     /* Floating actions use the shared .action-cluster styles from
        controls.css — theme for both hosts. */
+    .export-palette {
+      position: relative;
+      display: flex;
+    }
+
+    .export-palette__menu {
+      position: absolute;
+      right: calc(100% + 10px);
+      bottom: 0;
+      width: 280px;
+      padding: 8px;
+      background: var(--surface-bg);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-lg);
+      z-index: 101;
+    }
+
+    .export-palette__heading {
+      padding: 2px 4px 7px;
+      color: var(--text-low);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .export-palette__grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .export-palette__option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 8px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-high);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.25;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease,
+        color 0.15s ease;
+    }
+
+    .export-palette__option:hover {
+      border-color: var(--border-strong);
+      background: var(--surface-hover);
+    }
+
+    .export-palette__option.active {
+      border-color: var(--accent-border);
+      background: var(--accent-bg);
+      color: var(--accent-text-strong);
+    }
+
+    .export-palette__option:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .export-palette__option .settings-palette__swatch {
+      width: 18px;
+      height: 18px;
+      border-width: 1px;
+    }
+
+    @media (max-width: 420px) {
+      .export-palette__menu {
+        width: min(280px, calc(100vw - 84px));
+      }
+    }
 
     /* ===== Section visibility (JS drives .active; noscript reveals all) ===== */
     body.is-export #content .coursebook-section {
