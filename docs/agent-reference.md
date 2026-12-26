@@ -50,12 +50,15 @@ PDF export (`tools/export-pdf.mjs`, `npm run export:pdf`) imports
 dev-server boot and the fresh-bundle check. The print CSS the PDF tool injects
 (color fidelity, code-line layout, and the `pdf-scoped`/`pdf-include` subset
 mechanism) lives in that tool only — the exporter and the viewer runtime know
-nothing about it. PDF preparation also relocates `details.answer-reveal`
-blocks to their enclosing section's end (before a trailing References
-heading when present) as static labelled blocks under a generated
-“Answers” heading (`tools/answer-reveals.mjs`, run once before the outputs
-loop so presets/scoped outputs stay correct; the app and HTML export keep
-them inline and collapsed). It pins `data-theme="light"` and copies Shiki's inline light
+nothing about it. PDF metadata (author, subject, keywords, language) is opt-in
+via CLI flags or top-level presets-file fields (`tools/pdf-metadata.mjs`); no
+author or course-specific metadata is hardcoded. PDF preparation also relocates
+`details.answer-reveal` blocks to their enclosing section's end (before a
+trailing References heading when present) as static labelled blocks under a
+generated “Answers” heading (`tools/answer-reveals.mjs`, run once before the
+outputs loop so presets/scoped outputs stay correct; the app and HTML export
+keep them inline and collapsed; disclosure IDs are preserved on the static
+blocks). It pins `data-theme="light"` and copies Shiki's inline light
 token colors into the `--shiki-light` variables before printing: the export's
 print CSS looks those up, but Shiki's dual-theme output only defines
 `--shiki-dark*`, so without the copy code prints monochrome.

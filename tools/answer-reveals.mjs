@@ -92,6 +92,7 @@ export function relocateAnswerReveals(doc = document) {
       const summary = details.querySelector(":scope > summary");
       const block = doc.createElement("div");
       block.className = "pdf-answer-block";
+      if (details.id) block.id = details.id;
 
       const label = doc.createElement("div");
       label.className = "pdf-answer-label";

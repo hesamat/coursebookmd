@@ -378,9 +378,35 @@ const TABLE_SYMBOL_MAX_PX = 256;
  * @param {ParentNode} rootEl
  */
 function setTableHeaderScopes(rootEl) {
-  for (const th of rootEl.querySelectorAll("table th")) {
-    if (th.hasAttribute("scope")) continue;
-    th.setAttribute("scope", th.closest("thead") ? "col" : "row");
+  const tables = rootEl.matches?.("table")
+    ? [rootEl]
+    : Array.from(rootEl.querySelectorAll("table"));
+  for (const table of tables) {
+    const firstRow = table.rows?.[0] ?? table.querySelector("tr");
+    for (const th of table.querySelectorAll("th")) {
+      if (th.hasAttribute("scope")) continue;
+      if (th.closest("thead")) {
+        th.setAttribute("scope", "col");
+        continue;
+      }
+      const row = th.closest("tr");
+      if (!row) continue;
+      const cells = Array.from(row.cells ?? row.children).filter(
+        (cell) => cell.tagName === "TH" || cell.tagName === "TD",
+      );
+      if (cells.length === 0) continue;
+      // A first row made entirely of header cells (e.g. raw HTML where
+      // browsers insert the wrapper tbody) is a column-heading row.
+      if (row === firstRow && cells.every((cell) => cell.tagName === "TH")) {
+        th.setAttribute("scope", "col");
+        continue;
+      }
+      // Header cells sharing a row with data cells are row headers.
+      if (cells.some((cell) => cell.tagName === "TD")) {
+        th.setAttribute("scope", "row");
+      }
+      // Ambiguous all-header rows outside thead are left unset.
+    }
   }
 }
 
@@ -766,22 +792,26 @@ function addDiagramCaptions(rootEl) {
 
 let figureCaptionIdCounter = 0;
 
-function uniqueFigureId(prefix) {
+function uniqueFigureId(prefix, usedIds) {
   let id;
   do {
     figureCaptionIdCounter += 1;
     id = `${prefix}-${figureCaptionIdCounter}`;
-  } while (document.getElementById(id));
+  } while (usedIds?.has(id) || document.getElementById(id));
+  usedIds?.add(id);
   return id;
 }
 
-function ensureFigureCaptionId(caption) {
-  if (caption.id) return caption.id;
-  caption.id = uniqueFigureId("figure-caption");
+function ensureFigureCaptionId(caption, usedIds) {
+  if (caption.id) {
+    usedIds?.add(caption.id);
+    return caption.id;
+  }
+  caption.id = uniqueFigureId("figure-caption", usedIds);
   return caption.id;
 }
 
-function syncDiagramDescription(figure, diagram, svg, captionId) {
+function syncDiagramDescription(figure, diagram, svg, captionId, usedIds) {
   const description = (diagram.dataset.description || "").trim();
   let descriptionEl = figure.querySelector(":scope > .diagram-description");
   if (!description) {
@@ -799,7 +829,7 @@ function syncDiagramDescription(figure, diagram, svg, captionId) {
     figure.appendChild(descriptionEl);
   }
   if (!descriptionEl.id) {
-    descriptionEl.id = uniqueFigureId(`${captionId}-description`);
+    descriptionEl.id = uniqueFigureId(`${captionId}-description`, usedIds);
   }
   if (descriptionEl.textContent !== description) {
     descriptionEl.textContent = description;
@@ -813,6 +843,9 @@ function numberFigureCaptions(rootEl) {
     ? [rootEl]
     : Array.from(rootEl.querySelectorAll(".coursebook-section"));
   const scopes = sections.length > 0 ? sections : [rootEl];
+  // Detached export containers are not reachable via document.getElementById,
+  // so reserve every authored id in the root before minting figure ids.
+  const usedIds = new Set(Array.from(rootEl.querySelectorAll("[id]"), (el) => el.id));
 
   for (const scope of scopes) {
     const figures = scope.querySelectorAll("figure.figure[data-generated-caption]");
@@ -827,14 +860,14 @@ function numberFigureCaptions(rootEl) {
       if (!caption || !text) continue;
       figureNumber++;
       caption.textContent = `Figure ${figureNumber}. ${text}`;
-      const captionId = ensureFigureCaptionId(caption);
+      const captionId = ensureFigureCaptionId(caption, usedIds);
       if (diagram) {
         const svg = diagram.querySelector(":scope > svg");
         if (svg) {
           svg.setAttribute("role", "img");
           svg.setAttribute("aria-labelledby", captionId);
           svg.removeAttribute("aria-label");
-          syncDiagramDescription(figure, diagram, svg, captionId);
+          syncDiagramDescription(figure, diagram, svg, captionId, usedIds);
         }
       }
     }

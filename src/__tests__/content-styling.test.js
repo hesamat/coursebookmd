@@ -382,6 +382,40 @@ describe("setTableHeaderScopes", () => {
     expect(el.querySelector("thead th").getAttribute("scope")).toBe("colgroup");
     expect(el.querySelector("tbody th").getAttribute("scope")).toBe("rowgroup");
   });
+
+  it("infers column scope for a raw header row outside thead", () => {
+    const el = container(
+      "<table><tbody><tr><th>Name</th><th>Score</th></tr>" +
+        "<tr><td>Ada</td><td>100</td></tr></tbody></table>",
+    );
+    setTableHeaderScopes(el);
+    expect(
+      Array.from(el.querySelectorAll("tbody th"), (th) => th.getAttribute("scope")),
+    ).toEqual(["col", "col"]);
+  });
+
+  it("infers row scope for a body header cell beside data cells", () => {
+    const el = container(
+      "<table><tbody><tr><td>Ada</td><td>100</td></tr>" +
+        "<tr><th>Total</th><td>100</td></tr></tbody></table>",
+    );
+    setTableHeaderScopes(el);
+    expect(el.querySelector("tbody tr:nth-child(2) th").getAttribute("scope")).toBe(
+      "row",
+    );
+  });
+
+  it("leaves ambiguous all-header rows outside thead unscoped", () => {
+    const el = container(
+      "<table><tbody><tr><th>Name</th><th>Score</th></tr>" +
+        "<tr><th>Ada</th><th>100</th></tr></tbody></table>",
+    );
+    setTableHeaderScopes(el);
+    const secondRowHeaders = el.querySelectorAll("tbody tr:nth-child(2) th");
+    for (const th of secondRowHeaders) {
+      expect(th.hasAttribute("scope")).toBe(false);
+    }
+  });
 });
 
 describe("classifyTableImages", () => {

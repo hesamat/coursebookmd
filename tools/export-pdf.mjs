@@ -29,7 +29,11 @@ import {
 } from "pdf-lib";
 import { exportHtmlFromMarkdown } from "./export-html.mjs";
 import { relocateAnswerReveals } from "./answer-reveals.mjs";
-import { applyPdfMetadata, writePdfMetadata } from "./pdf-metadata.mjs";
+import {
+  applyPdfMetadata,
+  normalizePdfMetadata,
+  writePdfMetadata,
+} from "./pdf-metadata.mjs";
 
 const PDF_SCALE = 0.8;
 const PDF_MARGINS = {
@@ -170,12 +174,15 @@ const PRINT_CSS = `
     color: var(--heading-color, #34221a);
     margin: 0 0 0.45em;
   }
-  /* The whole-book export opens with the overview's own H1 immediately
-     below the masthead, so do not repeat the course title twice. */
-  #content .pdf-intro:not(:has(.pdf-intro-week)) .pdf-intro-course {
+  /* When the intro sits on the landing/overview section, the overview H1
+     appears right below it, so avoid repeating the course title. Chapter
+     subsets have no overview H1 and keep the intro course title. */
+  #content .coursebook-section.landing
+    .pdf-intro:not(:has(.pdf-intro-week))
+    .pdf-intro-course {
     display: none;
   }
-  #content .pdf-intro:not(:has(.pdf-intro-week)) {
+  #content .coursebook-section.landing .pdf-intro:not(:has(.pdf-intro-week)) {
     margin-bottom: 1.15em;
   }
   #content .pdf-intro-week {
@@ -549,6 +556,10 @@ function usage() {
       '  --term <text>           Term shown in the intro header (e.g. "Fall 2026")',
       '  --institution <text>    Institution line above the intro title (e.g. "Example University"); also settable as "institution" in a presets file',
       '  --campus <text>         Campus shown in the intro meta line (e.g. "Main Campus"); also settable as "campus" in a presets file',
+      '  --author <text>         PDF author metadata (optional; also settable as "author" in a presets file)',
+      '  --subject <text>        PDF subject metadata (optional; also settable as "subject" in a presets file)',
+      '  --keywords <list>       Comma-separated PDF keywords (optional; also settable as "keywords" in a presets file)',
+      '  --language <code>       PDF language tag (optional, e.g. en-CA; also settable as "language" in a presets file)',
       "  --no-index              Don't append a filtered index to PDFs that lack one",
       "  --format letter|a4      Paper size (default: letter)",
       "  --no-header             Skip the running header/footer stamping",
@@ -578,6 +589,10 @@ function parseArgs(argv) {
     term: null,
     institution: null,
     campus: null,
+    author: null,
+    subject: null,
+    keywords: null,
+    language: null,
     noIndex: false,
     keepHtml: false,
   };
@@ -626,6 +641,14 @@ function parseArgs(argv) {
       options.institution = readValue(arg);
     } else if (arg === "--campus") {
       options.campus = readValue(arg);
+    } else if (arg === "--author") {
+      options.author = readValue(arg);
+    } else if (arg === "--subject") {
+      options.subject = readValue(arg);
+    } else if (arg === "--keywords") {
+      options.keywords = readValue(arg);
+    } else if (arg === "--language") {
+      options.language = readValue(arg);
     } else if (arg === "--no-index") {
       options.noIndex = true;
     } else if (arg === "--keep-html") {
@@ -741,6 +764,12 @@ async function loadPresets(presetsPath) {
       typeof parsed?.campus === "string" && parsed.campus.trim()
         ? parsed.campus.trim()
         : null,
+    ...normalizePdfMetadata({
+      author: parsed?.author,
+      subject: parsed?.subject,
+      keywords: parsed?.keywords,
+      language: parsed?.language,
+    }),
     entries: entries.map((entry, index) => {
       if (
         !entry ||
@@ -992,30 +1021,54 @@ function readStructure(page) {
   });
 }
 
-function addLandingTocPageNumbers(page, sections) {
-  return page.evaluate(
-    (ids) => {
-      const wanted = new Set(ids);
-      let added = 0;
-      const links = document.querySelectorAll(
-        '#content .coursebook-section.landing h2#chapters ~ ul a[href^="#"]',
-      );
-      for (const link of links) {
-        const target = decodeURIComponent(link.getAttribute("href").slice(1));
-        if (!wanted.has(target)) continue;
-        const item = link.closest("li");
-        if (!item || item.querySelector(":scope > .pdf-toc-page")) continue;
-        const pageNumber = document.createElement("span");
-        pageNumber.className = "pdf-toc-page";
-        pageNumber.dataset.tocTarget = target;
-        pageNumber.textContent = "000";
-        item.appendChild(pageNumber);
-        added++;
+/**
+ * Prepare the landing page's chapter-list page-number placeholders for one
+ * output: keep/reset placeholders for included chapters, remove them for
+ * excluded chapters so a later output never reuses stale numbers.
+ */
+function syncLandingTocPageNumbers(page, sectionIds) {
+  return page.evaluate((ids) => {
+    const wanted = new Set(ids);
+    let added = 0;
+    let removed = 0;
+    const links = document.querySelectorAll(
+      '#content .coursebook-section.landing h2#chapters ~ ul a[href^="#"]',
+    );
+    for (const link of links) {
+      const target = decodeURIComponent(link.getAttribute("href").slice(1));
+      const item = link.closest("li");
+      if (!item) continue;
+      const existing = item.querySelector(":scope > .pdf-toc-page");
+      if (!wanted.has(target)) {
+        if (existing) {
+          existing.remove();
+          removed++;
+        }
+        continue;
       }
-      return added;
-    },
-    sections.map((section) => section.id),
-  );
+      if (existing) {
+        existing.textContent = "000";
+        continue;
+      }
+      const pageNumber = document.createElement("span");
+      pageNumber.className = "pdf-toc-page";
+      pageNumber.dataset.tocTarget = target;
+      pageNumber.textContent = "000";
+      item.appendChild(pageNumber);
+      added++;
+    }
+    return { added, removed };
+  }, sectionIds);
+}
+
+function clearLandingTocPageNumbers(page) {
+  return page.evaluate(() => {
+    const placeholders = document.querySelectorAll(
+      "#content .coursebook-section.landing .pdf-toc-page",
+    );
+    placeholders.forEach((placeholder) => placeholder.remove());
+    return placeholders.length;
+  });
 }
 
 function updateTocPageNumbers(page, scopeSelector, pageNumbers) {
@@ -1254,10 +1307,10 @@ function findSectionStartPages(doc, titles) {
  * keeps the bookmarks, link targets, and accessibility tag tree Chromium
  * produced.
  */
-async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
+async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro, metadata }) {
   const bytes = await fs.readFile(pdfPath);
   const doc = await PDFDocument.load(bytes);
-  applyPdfMetadata(doc, courseTitle);
+  applyPdfMetadata(doc, courseTitle, metadata);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const total = pages.length;
@@ -1375,6 +1428,12 @@ async function main() {
   const presets = loaded ? loaded.entries : null;
   const institution = options.institution ?? loaded?.institution ?? null;
   const campus = options.campus ?? loaded?.campus ?? null;
+  const metadata = normalizePdfMetadata({
+    author: options.author ?? loaded?.author,
+    subject: options.subject ?? loaded?.subject,
+    keywords: options.keywords ?? loaded?.keywords,
+    language: options.language ?? loaded?.language,
+  });
 
   console.log("Exporting coursebook to HTML...");
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "coursebook-pdf-"));
@@ -1461,11 +1520,19 @@ async function main() {
         institution,
         campus,
       });
-      await addLandingTocPageNumbers(page, structure);
       for (const output of outputs) {
         const included = output.wanted
           ? structure.filter((section) => output.wanted.includes(section.id))
           : structure;
+        const includesLanding = included.some((section) => section.landing);
+        if (includesLanding) {
+          await syncLandingTocPageNumbers(
+            page,
+            included.map((section) => section.id),
+          );
+        } else {
+          await clearLandingTocPageNumbers(page);
+        }
         await applyScopeAndSettle(page, output.wanted);
         // With label/term/institution/campus set, page 1 opens with a cover
         // block injected in the page flow; it is removed again before the
@@ -1493,7 +1560,7 @@ async function main() {
         if (!options.noIndex) {
           appendedIndex = await appendFilteredIndex(page);
         }
-        const needsTocNumbers = !output.wanted;
+        const needsTocNumbers = includesLanding;
         await printToPdf(page, output.file, options.format);
         if (needsTocNumbers) {
           const starts = await readSectionStarts(
@@ -1504,6 +1571,8 @@ async function main() {
             console.warn(
               `Skipping chapter-list page numbers for ${output.file}: could not locate every section heading in the PDF outline.`,
             );
+            await clearLandingTocPageNumbers(page);
+            await printToPdf(page, output.file, options.format);
           } else {
             const pageNumbers = {};
             included.forEach((section, index) => {
@@ -1535,9 +1604,10 @@ async function main() {
             courseTitle,
             intro: hasIntro,
             sections: stampSections,
+            metadata,
           });
         } else {
-          await writePdfMetadata(output.file, courseTitle);
+          await writePdfMetadata(output.file, courseTitle, metadata);
         }
         console.log(`Created ${output.file} from ${included.length} section(s).`);
       }

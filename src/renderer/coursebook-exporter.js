@@ -408,9 +408,23 @@ function applyContinuousSectionNumbers(rendered, { chapters } = {}) {
   }
 }
 
+function replaceAriaId(container, attribute, oldId, newId) {
+  for (const element of container.querySelectorAll(`[${attribute}]`)) {
+    const value = element.getAttribute(attribute);
+    if (!value) continue;
+    const tokens = value.split(/\s+/);
+    if (!tokens.includes(oldId)) continue;
+    element.setAttribute(
+      attribute,
+      tokens.map((token) => (token === oldId ? newId : token)).join(" "),
+    );
+  }
+}
+
 /**
- * Deduplicate heading IDs across all rendered sections and reserve section
- * IDs so no heading gets the same id as a `<section>` wrapper.
+ * Deduplicate heading, figure-caption, and diagram-description IDs across
+ * all rendered sections, reserve section IDs, and update ARIA references
+ * when a caption or description ID has to change.
  *
  * @param {Array<{container: HTMLElement}>} rendered
  * @param {string[]} sectionIds - IDs reserved for `<section>` wrappers.
@@ -419,21 +433,33 @@ function deduplicateIds(rendered, sectionIds) {
   const usedIds = new Set(sectionIds);
 
   for (const { container } of rendered) {
-    const els = Array.from(container.querySelectorAll("h1, h2, h3"));
+    const els = Array.from(
+      container.querySelectorAll("h1, h2, h3, .figure-caption, .diagram-description"),
+    );
     for (const el of els) {
-      if (!el.id || usedIds.has(el.id)) {
-        const baseId = el.id || slugifyForId(el.textContent);
-        let uniqueId = baseId;
+      const isHeading = /^H[123]$/.test(el.tagName);
+      const originalId = el.id;
+      if (!isHeading && !originalId) continue;
+      let uniqueId = originalId;
+      if (!uniqueId || usedIds.has(uniqueId)) {
+        const baseId = originalId || slugifyForId(el.textContent) || "heading";
+        uniqueId = baseId;
         let suffix = 1;
         while (usedIds.has(uniqueId)) {
           uniqueId = `${baseId}-${suffix++}`;
         }
         el.id = uniqueId;
       }
+      if (originalId && uniqueId !== originalId) {
+        replaceAriaId(container, "aria-labelledby", originalId, uniqueId);
+        replaceAriaId(container, "aria-describedby", originalId, uniqueId);
+      }
       usedIds.add(el.id);
     }
   }
 }
+
+export const __test = { deduplicateIds };
 
 /**
  * Rewrite in-content .md chapter links to #chapter-slug hash links so
