@@ -38,8 +38,8 @@ export function normalizePathForCompare(path) {
  * @property {string} resolvedPath - The chapter file path, relative to the web root.
  * @property {string} [slug] - Document-wide unique URL-safe section id,
  *   assigned by assignChapterSlugs after loading or retitling.
- * @property {"chapter"|"extra"} kind - Whether this entry has a chapter number.
- * @property {number|null} ordinal - Chapter number, or null for an extra.
+ * @property {"chapter"|"prequel"|"extra"} kind - Chapter, 00- optional prequel (chapter 0), or unnumbered extra.
+ * @property {number|null} ordinal - Chapter number (0 for a prequel), or null for an extra.
  */
 
 /**
@@ -132,19 +132,22 @@ export function parseCoursebook(markdown, parentPath = "coursebook.md") {
     nav.push({ type: "chapter", index: chapterIndex });
   }
 
-  assignChapterMetadata(
-    chapters,
-    (chapter) => !isGlossaryChapter(chapter, baseDir) && !isPrequelChapter(chapter),
-  );
+  assignChapterMetadata(chapters, (chapter) => !isGlossaryChapter(chapter, baseDir));
   return { title, markdown, parentPath, chapters, nav };
 }
 
-/** Assign chapter numbers while leaving unnumbered entries (00- optional
- * prequels, appended companions, and the doc-cards glossary) without one. */
+/** Assign chapter numbers: a 00- optional prequel is chapter 0 and does not
+ * consume a later number; appended companions and the doc-cards glossary
+ * remain unnumbered extras. */
 export function assignChapterMetadata(chapters, isNumbered = () => true) {
   let ordinal = 0;
   for (let i = 0; i < chapters.length; i++) {
     const isChapter = isNumbered(chapters[i], i);
+    if (isChapter && isPrequelChapter(chapters[i])) {
+      chapters[i].kind = "prequel";
+      chapters[i].ordinal = 0;
+      continue;
+    }
     chapters[i].kind = isChapter ? "chapter" : "extra";
     chapters[i].ordinal = isChapter ? ++ordinal : null;
   }
@@ -430,13 +433,11 @@ export async function loadCoursebook(
 
   const bulletCount = parentInfo.chapters.length;
   // Chapters appended from non-bullet links are extras, like the index;
-  // so is a bullet-listed doc-cards.md glossary or 00- optional prequel.
+  // so is a bullet-listed doc-cards.md glossary. A bullet-listed 00-
+  // optional prequel is numbered as chapter 0.
   assignChapterMetadata(
     chapters,
-    (chapter, index) =>
-      index < bulletCount &&
-      !isGlossaryChapter(chapter, parentBaseDir) &&
-      !isPrequelChapter(chapter),
+    (chapter, index) => index < bulletCount && !isGlossaryChapter(chapter, parentBaseDir),
   );
   const hasExtras = chapters
     .slice(bulletCount)

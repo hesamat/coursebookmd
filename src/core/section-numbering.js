@@ -170,11 +170,55 @@ export function computeSectionNumbersForSections(sections, opts) {
   return bySection;
 }
 
-/** Number a coursebook's landing page and chapters using the loaded metadata. */
+/**
+ * Number a 00- prequel chapter as chapter 0: H1 → "0", H2 → "0.1",
+ * H3 → "0.1.1", without affecting the chapter counters that start at 1.
+ *
+ * @param {Array<Element | {tagName?: string, level?: number}>} headings
+ * @returns {string[]}
+ */
+function computePrequelNumbers(headings) {
+  let h2 = 0;
+  let h3 = 0;
+  return headings.map((heading) => {
+    const level = getHeadingLevel(heading);
+    if (level === 0) {
+      h2 = 0;
+      h3 = 0;
+      return "0";
+    }
+    if (level === 1) {
+      h2++;
+      h3 = 0;
+      return `0.${h2}`;
+    }
+    if (level === 2) {
+      h3++;
+      return `0.${h2}.${h3}`;
+    }
+    return "";
+  });
+}
+
+/** Number a coursebook's landing page (unnumbered), prequel (chapter 0), and chapters. */
 export function computeCoursebookSectionNumbers(sections, chapters) {
   const skipIndexes = [];
+  const prequelIndexes = [];
   for (let sectionIndex = 1; sectionIndex < sections.length; sectionIndex++) {
-    if (chapters[sectionIndex - 1]?.kind === "extra") skipIndexes.push(sectionIndex);
+    const chapter = chapters[sectionIndex - 1];
+    if (chapter?.kind === "extra") {
+      skipIndexes.push(sectionIndex);
+    } else if (chapter?.kind === "prequel" || chapter?.ordinal === 0) {
+      skipIndexes.push(sectionIndex);
+      prequelIndexes.push(sectionIndex);
+    }
   }
-  return computeSectionNumbersForSections(sections, { skipFirst: true, skipIndexes });
+  const numbers = computeSectionNumbersForSections(sections, {
+    skipFirst: true,
+    skipIndexes,
+  });
+  for (const sectionIndex of prequelIndexes) {
+    numbers[sectionIndex] = computePrequelNumbers(sections[sectionIndex]);
+  }
+  return numbers;
 }

@@ -161,4 +161,28 @@ describe("addDiagramCaptions", () => {
 
     expect(el.querySelector("figure")).toBeNull();
   });
+
+  it("avoids ids authored in a detached root when minting captions", () => {
+    // Probe the counter so we know the next generated caption id, then
+    // pre-author a heading with that id in a detached container.
+    const probe = container(
+      '<div class="d2-diagram" data-source="p" data-caption="Probe">' +
+        '<svg viewBox="0 0 10 5"></svg></div>',
+    );
+    addDiagramCaptions(probe);
+    const lastNumber = Number(
+      probe.querySelector(".figure-caption").id.replace(/^figure-caption-/, ""),
+    );
+    const collisionId = `figure-caption-${lastNumber + 1}`;
+    const el = container(
+      `<h2 id="${collisionId}">Authored heading</h2>` +
+        '<div class="d2-diagram" data-source="x" data-caption="Data flow">' +
+        '<svg viewBox="0 0 100 50"></svg></div>',
+    );
+    addDiagramCaptions(el);
+    const caption = el.querySelector(".figure-caption");
+    const svg = el.querySelector("svg");
+    expect(caption.id).not.toBe(collisionId);
+    expect(svg.getAttribute("aria-labelledby")).toBe(caption.id);
+  });
 });

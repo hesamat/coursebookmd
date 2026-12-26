@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test, expect } from "@playwright/test";
+import { PDFDocument, PDFName } from "pdf-lib";
 import { relocateAnswerReveals } from "../tools/answer-reveals.mjs";
 
 const run = promisify(execFile);
@@ -130,6 +131,12 @@ async function expectPdf(filePath) {
   expect(bytes.length).toBeGreaterThan(1000);
 }
 
+function pdfLanguage(doc) {
+  const value = doc.catalog.lookup(PDFName.of("Lang"));
+  if (!value) return undefined;
+  return typeof value.decodeText === "function" ? value.decodeText() : String(value);
+}
+
 test("writes one whole-book PDF by default", async () => {
   test.setTimeout(240000);
   const root = await writeFixtureCoursebook();
@@ -143,7 +150,11 @@ test("writes one whole-book PDF by default", async () => {
   ]);
 
   expect(stdout).toContain("from 4 section(s)");
-  await expectPdf(path.join(outDir, "coursebook.pdf"));
+  const pdfPath = path.join(outDir, "coursebook.pdf");
+  await expectPdf(pdfPath);
+  const defaultPdf = await PDFDocument.load(await fs.readFile(pdfPath));
+  expect(defaultPdf.getAuthor()).toBeUndefined();
+  expect(defaultPdf.getSubject()).toBeUndefined();
 });
 
 test("--split chapters writes one PDF per chapter", async () => {
@@ -184,10 +195,24 @@ test("--chapters selects a subset", async () => {
     "--chapters",
     "1-2",
     "--no-header",
+    "--author",
+    "Ada Lovelace",
+    "--subject",
+    "Subset subject",
+    "--keywords",
+    "python, subset",
+    "--language",
+    "en-CA",
   ]);
 
   expect(stdout).toContain("from 2 section(s)");
-  await expectPdf(path.join(outDir, "subset.pdf"));
+  const subsetPath = path.join(outDir, "subset.pdf");
+  await expectPdf(subsetPath);
+  const subsetPdf = await PDFDocument.load(await fs.readFile(subsetPath));
+  expect(subsetPdf.getAuthor()).toBe("Ada Lovelace");
+  expect(subsetPdf.getSubject()).toBe("Subset subject");
+  expect(subsetPdf.getKeywords()).toBe("python subset");
+  expect(pdfLanguage(subsetPdf)).toBe("en-CA");
 });
 
 test("numeric chapter selection skips extras while slug selection includes them", async () => {
@@ -225,9 +250,13 @@ test("--presets produces named outputs", async () => {
   await fs.writeFile(
     presetsPath,
     JSON.stringify({
+      term: "Fall 2026",
       institution: "Test Institute",
       campus: "Downtown Campus",
-      term: "Fall 2026",
+      author: "Preset Author",
+      subject: "Preset Subject",
+      keywords: ["preset", "meta"],
+      language: "en-GB",
       outputs: [
         { name: "Full Book" },
         { name: "Part One", chapters: "1-2", label: "Week 1" },
@@ -245,8 +274,14 @@ test("--presets produces named outputs", async () => {
 
   expect(stdout).toContain("from 4 section(s)");
   expect(stdout).toContain("from 2 section(s)");
-  await expectPdf(path.join(outDir, "Full Book.pdf"));
+  const fullPdfPath = path.join(outDir, "Full Book.pdf");
+  await expectPdf(fullPdfPath);
   await expectPdf(path.join(outDir, "Part One.pdf"));
+  const fullPdf = await PDFDocument.load(await fs.readFile(fullPdfPath));
+  expect(fullPdf.getAuthor()).toBe("Preset Author");
+  expect(fullPdf.getSubject()).toBe("Preset Subject");
+  expect(fullPdf.getKeywords()).toBe("preset meta");
+  expect(pdfLanguage(fullPdf)).toBe("en-GB");
 });
 
 test("answer reveals are relocated once across preset outputs", async ({ page }) => {

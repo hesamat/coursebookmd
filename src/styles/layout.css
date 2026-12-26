@@ -38,20 +38,27 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
+  padding: 7px 12px;
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-md);
+  background: var(--surface-bg);
   color: var(--text-medium);
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.5;
   cursor: pointer;
-  transition: color 0.15s ease;
+  box-shadow: var(--shadow-xs);
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .chapter-nav__btn:hover:not(:disabled) {
-  color: var(--text-high);
+  color: var(--accent-text-strong);
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-sm);
 }
 
 .chapter-nav__btn:disabled {
@@ -80,7 +87,7 @@
   width: 30%;
   min-width: 280px;
   max-width: 60%;
-  border-left: 1px solid var(--border-medium);
+  border-left: 1px solid var(--border-subtle);
   background: var(--surface-bg);
   display: flex;
   flex-direction: column;
@@ -95,8 +102,8 @@
   width: 5px;
   flex-shrink: 0;
   cursor: col-resize;
-  background: var(--border-medium);
-  transition: background 0.15s ease;
+  background: transparent;
+  transition: background-color 0.15s ease;
 }
 
 .editor-pane__resizer:hover,
@@ -112,16 +119,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
-  padding: 0 14px;
-  background: var(--surface-elevated);
-  border-bottom: 1px solid var(--border-medium);
+  height: 40px;
+  padding: 0 12px 0 16px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-medium);
-  font-size: 13px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .editor-pane__title {
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .markdown-editor-codemirror {
@@ -169,8 +178,8 @@
 .toc-pane {
   width: 260px;
   flex-shrink: 0;
-  border-right: 1px solid var(--border-medium);
-  background: var(--surface-bg);
+  border-right: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -195,6 +204,7 @@ body.sidebar-closed .toc-pane .nav-section {
 
 body.sidebar-closed .toc-pane__header {
   padding: 0;
+  border-bottom-color: transparent;
 }
 
 /* The chevron detaches from the panel and pops out as a fully visible
@@ -204,10 +214,15 @@ body.sidebar-closed #sidebarToggleBtn {
   left: 0;
   top: calc(var(--topbar-h) + 8px);
   z-index: 50;
-  border: 1px solid var(--border-medium);
-  border-left: none;
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  box-shadow: var(--overlay-shadow);
+  width: 36px;
+  height: 36px;
+  background: var(--surface-bg);
+  color: var(--text-medium);
+  border-width: 1px 1px 1px 0;
+  border-style: solid;
+  border-color: var(--border-medium);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  box-shadow: var(--shadow-md);
 }
 
 body.sidebar-closed #sidebarToggleBtn svg {
@@ -224,17 +239,32 @@ body.sidebar-closed #sidebarToggleBtn svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
-  padding: 0 10px 0 14px;
-  background: var(--surface-elevated);
-  border-bottom: 1px solid var(--border-medium);
+  height: 44px;
+  padding: 0 10px 0 16px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-medium);
-  font-size: 13px;
+  font-size: 12px;
   flex-shrink: 0;
+}
+
+.toc-pane__header .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.toc-pane__header .icon-btn:hover {
+  background: var(--surface-hover);
+  border-color: transparent;
+  color: var(--text-high);
 }
 
 .toc-pane__title {
   font-weight: 600;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,13 +282,13 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .nav-section__header {
   display: flex;
   align-items: center;
-  height: 28px;
-  padding: 0 14px;
-  color: var(--text-medium);
-  font-size: 12px;
-  font-weight: 700;
+  height: 32px;
+  padding: 0 16px;
+  color: var(--text-low);
+  font-size: 11px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
   flex-shrink: 0;
 }
 
@@ -271,7 +301,7 @@ body.sidebar-closed #sidebarToggleBtn svg {
 /* Chapter list (inside nav pane) */
 .chapter-list {
   overflow-y: auto;
-  padding: 4px 8px 10px;
+  padding: 6px 10px 12px;
   list-style: none;
   margin: 0;
 }
@@ -284,18 +314,21 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .chapter-item {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 7px;
   width: 100%;
   padding: 8px 12px;
   border: none;
   background: transparent;
-  border-radius: var(--radius-sm);
-  font-size: 15px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.45;
   color: var(--text-high);
   cursor: pointer;
   text-align: left;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
 }
 
 .chapter-item:hover {
@@ -304,14 +337,23 @@ body.sidebar-closed #sidebarToggleBtn svg {
 }
 
 .chapter-item.active {
-  background: var(--accent-bg);
+  background: var(--nav-active-bg);
   color: var(--accent-text-strong);
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: none;
   font-weight: 600;
 }
 
+.chapter-item.active:hover {
+  background: var(--nav-active-hover-bg);
+}
+
+.chapter-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .chapter-item__number {
-  color: var(--text-medium);
+  color: var(--text-low);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -347,15 +389,15 @@ body.sidebar-closed #sidebarToggleBtn svg {
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 12px 12px 6px;
+  padding: 12px 12px 5px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-medium);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 11.5px;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   line-height: 1.4;
   white-space: nowrap;
   overflow: hidden;
@@ -387,7 +429,7 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .nav-group-label__text {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: inherit;
 }
 
 /* Inline TOC nested under each chapter (shown when chapter is active) */
@@ -395,11 +437,10 @@ body.sidebar-closed #sidebarToggleBtn svg {
   display: none;
   flex-direction: column;
   gap: 2px;
-  margin: 0 0 0 11px;
-  padding: 2px 0 6px 8px;
+  margin: 2px 0 6px 0;
+  padding: 0 0 2px 10px;
   list-style: none;
-  /* Hierarchy guide line linking the chapter to its heading entries. */
-  border-left: 1px solid var(--border-medium);
+  /* Indentation alone carries hierarchy — no vertical rail line or bar. */
 }
 
 .chapter-toc.is-open {
@@ -432,6 +473,9 @@ body.sidebar-closed #sidebarToggleBtn svg {
   color: var(--text-medium);
   cursor: pointer;
   text-align: left;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
   /* Long headings wrap instead of clipping to one ellipsized line; the
      text is its own flex item, so continuation lines align under it and
      the number stays on the first. */
@@ -443,14 +487,14 @@ body.sidebar-closed #sidebarToggleBtn svg {
 }
 
 .toc-item.active {
-  background: var(--accent-bg);
+  background: var(--toc-active-bg);
   color: var(--accent-text-strong);
   font-weight: 600;
 }
 
 .toc-item--h2 {
   padding-left: 8px;
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
 .toc-item--h3 {
@@ -462,7 +506,7 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .toc-number {
   min-width: 22px;
   color: var(--text-low);
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
   text-align: right;
@@ -590,9 +634,9 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .media-zoom__stage pre code::-webkit-scrollbar-thumb,
 #content .code-run-output .run-body::-webkit-scrollbar-thumb,
 #content .code-input-panel .code-input-area::-webkit-scrollbar-thumb {
-  background: var(--border-medium);
-  border-radius: 5px;
-  border: 2px solid transparent;
+  background-color: var(--border-medium);
+  border-radius: 999px;
+  border: 3px solid transparent;
   background-clip: padding-box;
 }
 

@@ -46,7 +46,7 @@ Because reading, teaching, and publishing all use the same source, the courseboo
 - **Copy to clipboard** — one-click copy on every code block
 - **Runnable code blocks** — fenced `python` and `javascript` blocks marked with `run` in the fence info string get a Run button beside Copy: the code executes in the browser (Python via Pyodide/WebAssembly, preloaded in the background from the CDN, ~10 MB) with stdout/stderr streaming into an output panel and a Stop button for runaway loops. Opt-in by design: blocks that need files, packages, or the page itself stay non-runnable. Blocks that call `input()`/`prompt()` run from _provided_ lines fed in order (running out is a real `EOFError`): a `stdin="Ada\n42"` fence option seeds a collapsed Provided input panel on a fixed example block (expand it to edit the lines; seeded blocks omit the code-edit button, so the seed always matches the code), while unseeded blocks reveal the panel on the first Run click and bind the lines to the current code. Editing the code clears them rather than feeding them to the new program. REPL transcripts (`>>>` prompts) are stripped before running. Works in the app and in the static HTML export
 - **Turtle stage blocks** — a `python` fence marked `stage` gets a drawing stage under the code instead of only text output: a built-in turtle API (`forward`, `right`, `color`, … — no import) records the drawing as the program runs and replays it line by line as SVG, so students edit the numbers and redraw. Print output still appears below the stage; a failure keeps whatever was drawn before it. Standard turtle code (`import turtle`, `Turtle()` objects) runs unchanged, and drawings are live-only in exports
-- **Themes** — light/dark mode with three palettes (Warm Graphite, Cool Indigo, Blue Slate)
+- **Themes** — light/dark mode with eight palettes (Espresso, Copper Brown, Teal, Royal Blue, Ocean Blue, Forest Green, Burgundy, Charcoal), each with subtly tinted surfaces
 - **Settings modal** — theme and palette selection
 
 ### Index and links
@@ -110,7 +110,7 @@ Welcome to the course...
 - [Present and Export](chapters/04-present-and-export.md)
 ```
 
-No manifest, no JSON, no config. The link order defines the chapter order. A chapter file whose name starts with `00-` is an unnumbered optional prequel: it keeps its listed position and appears in the full book, but does not consume a chapter number.
+No manifest, no JSON, no config. The link order defines the chapter order. A chapter file whose name starts with `00-` is an optional prequel numbered as chapter 0 (`0`, `0.1`, …): it keeps its listed position and appears in the full book, but does not consume a later chapter number.
 
 ### Grouping chapters
 
@@ -324,6 +324,8 @@ Week- or part-style groupings cannot be detected from the coursebook itself, so 
 ```
 
 Each output can also carry a `"label"`, and `--label`, `--term`, `--institution`, and `--campus` (or the file's `"term"`/`"institution"`/`"campus"`) add a cover-style intro to page 1: the course title as the headline, the week label beneath it, and the institution, campus, and term as a small meta line, all centered on a taller first page.
+
+Optional PDF metadata is left unset unless supplied: `--author`, `--subject`, `--keywords` (comma-separated), and `--language` (or matching top-level `"author"`, `"subject"`, `"keywords"`, and `"language"` fields in a presets file) populate the PDF info dictionary and XMP metadata.
 
 PDFs that don't include the coursebook's index section automatically get one appended, filtered to the chapters they contain, so the dotted-underline indexed terms always have a lookup. Use `--no-index` to skip that.
 

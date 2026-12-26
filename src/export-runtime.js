@@ -346,7 +346,7 @@ function buildChapterToc(chapterIdx, sectionId) {
   const section = contentEl.querySelector(`#${CSS.escape(sectionId)}`);
   if (!section) return;
 
-  const tocItems = extractTocItems(section);
+  const tocItems = extractTocItems(section, { includeH3: chapterIdx !== -1 });
   for (const item of tocItems) {
     const btn = document.createElement("button");
     btn.type = "button";

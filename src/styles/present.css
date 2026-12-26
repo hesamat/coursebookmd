@@ -256,8 +256,9 @@ body.presenting .overlay {
   display: inline-block;
   min-width: 22px;
   padding: 2px 7px;
-  border: 1px solid var(--border-medium);
-  border-bottom-width: 2px;
+  border-width: 1px 1px 2px;
+  border-style: solid;
+  border-color: var(--border-medium);
   border-radius: var(--radius-sm, 4px);
   background: var(--surface-bg);
   color: var(--text-high);

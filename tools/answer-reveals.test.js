@@ -333,6 +333,22 @@ describe("relocateAnswerReveals (PDF preparation)", () => {
     expect(group.querySelector(".pdf-answer-block h2").textContent).toBe("References");
   });
 
+  it("preserves a disclosure id on the relocated answer block", () => {
+    document.body.innerHTML = `
+      <div id="content"><section class="coursebook-section">
+        <h1>Chapter</h1>
+        <p>See <a href="#answer-1">the answer</a>.</p>
+        <details class="answer-reveal" id="answer-1">
+          <summary>Show answer</summary>
+          <p>Body.</p>
+        </details>
+      </section></div>`;
+    expect(relocateAnswerReveals(document)).toBe(1);
+    const block = document.querySelector(".pdf-answer-block");
+    expect(block.id).toBe("answer-1");
+    expect(document.getElementById("answer-1")).toBe(block);
+  });
+
   it("handles label and generic-summary variants", () => {
     document.body.innerHTML = `
       <div id="content">

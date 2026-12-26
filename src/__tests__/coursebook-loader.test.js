@@ -306,7 +306,7 @@ describe("coursebook-loader", () => {
       ]);
     });
 
-    it("leaves a 00- optional prequel unnumbered and preserves later chapter numbers", () => {
+    it("numbers a 00- optional prequel as chapter 0 and preserves later chapter numbers", () => {
       const md = [
         "# Course",
         "",
@@ -323,7 +323,7 @@ describe("coursebook-loader", () => {
       ].join("\n");
       const result = parseCoursebook(md);
       expect(result.chapters.map(({ kind, ordinal }) => ({ kind, ordinal }))).toEqual([
-        { kind: "extra", ordinal: null },
+        { kind: "prequel", ordinal: 0 },
         { kind: "chapter", ordinal: 1 },
         { kind: "chapter", ordinal: 2 },
       ]);
@@ -452,7 +452,7 @@ describe("coursebook-loader", () => {
       ]);
     });
 
-    it("loads a 00- optional prequel as an unnumbered section before Chapter 1", async () => {
+    it("loads a 00- optional prequel as chapter 0 before Chapter 1", async () => {
       vi.stubGlobal(
         "fetch",
         vi.fn().mockImplementation((url) =>
@@ -473,11 +473,11 @@ describe("coursebook-loader", () => {
       );
       const result = await loadCoursebook("docs/coursebook.md");
       expect(result.chapters).toHaveLength(2);
-      expect(result.chapters[0].kind).toBe("extra");
-      expect(result.chapters[0].ordinal).toBeNull();
+      expect(result.chapters[0].kind).toBe("prequel");
+      expect(result.chapters[0].ordinal).toBe(0);
       expect(result.chapters[0].markdown).toContain("Prequel content.");
       expect(result.chapters.map(({ kind, ordinal }) => ({ kind, ordinal }))).toEqual([
-        { kind: "extra", ordinal: null },
+        { kind: "prequel", ordinal: 0 },
         { kind: "chapter", ordinal: 1 },
       ]);
       expect(result.nav).toEqual([

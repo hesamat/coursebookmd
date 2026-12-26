@@ -281,20 +281,15 @@ state.openFolderBackdrop.addEventListener("click", opener.closeOpenFolderModal);
 state.openFolderCloseBtn.addEventListener("click", opener.closeOpenFolderModal);
 state.openFolderSelectBtn.addEventListener("click", opener.selectCoursebookFolder);
 
-// Palette selection in settings
-const paletteButtons = [
-  state.settingsPaletteWarm,
-  state.settingsPaletteIndigo,
-  state.settingsPaletteBlue,
-];
-for (const btn of paletteButtons) {
-  if (!btn) continue;
-  btn.addEventListener("click", () => {
-    const palette = btn.getAttribute("data-palette");
-    ThemeManager.setPalette(palette);
-    updateActivePalette();
-  });
-}
+// Palette selection in settings (delegated so every palette option works)
+state.settingsModal.addEventListener("click", (event) => {
+  const btn = event.target.closest(".settings-palette");
+  if (!btn || !state.settingsModal.contains(btn)) return;
+  const palette = btn.getAttribute("data-palette");
+  if (!palette) return;
+  ThemeManager.setPalette(palette);
+  updateActivePalette();
+});
 
 // Auto-reload setting: when off (default), external disk changes are reported
 // with a reload prompt instead of being applied silently. The prompt offers
