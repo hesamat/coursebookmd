@@ -337,6 +337,18 @@ describe("labelTryItYourselfPrompts", () => {
     ).toEqual(["Try It Yourself 2.1 — Topic A", "Try It Yourself 3.1 — Topic B"]);
   });
 
+  it("clears a stale prompt label when an answer loses its prompt", () => {
+    const el = container(promptSection(2, [["Topic A", "Show answer"]]));
+    enhanceBlockquotes(el);
+    labelTryItYourselfPrompts(el);
+    const answer = el.querySelector("details.answer-reveal");
+    expect(answer.dataset.promptLabel).toBe("Try It Yourself 2.1 — Topic A");
+
+    el.querySelector(".admonition-wrap").remove();
+    labelTryItYourselfPrompts(el);
+    expect(answer.dataset.promptLabel).toBeUndefined();
+  });
+
   it("leaves non-Try-It-Yourself callouts untouched", () => {
     const el = container(
       "<blockquote><p><strong>Heads up (icon=flame, color=amber):</strong> Careful.</p></blockquote>",
