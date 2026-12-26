@@ -235,7 +235,7 @@ body {
   font-family: var(--font-sans);
   font-size: var(--ui-font-size);
   line-height: var(--ui-line-height);
-  background: var(--theme-bg);
+  background-color: var(--theme-bg);
   background-image: var(--theme-bg-gradient, none);
   background-attachment: fixed;
   color: var(--text-high);

@@ -144,6 +144,12 @@ test.describe("HTML export", () => {
     const status = page.locator("#srStatus");
     await expect(status).toHaveText("Course overview. 4 chapters.");
 
+    // The exported viewer keeps the palette-tinted canvas/background tokens
+    // instead of falling back to the browser's white body background.
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe("rgb(249, 248, 247)");
+
     // Chapter navigation works inside the standalone document.
     await page
       .locator("#chapterList .chapter-item", { hasText: "Writing Content" })

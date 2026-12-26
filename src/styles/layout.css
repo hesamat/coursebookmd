@@ -218,8 +218,9 @@ body.sidebar-closed #sidebarToggleBtn {
   height: 36px;
   background: var(--surface-bg);
   color: var(--text-medium);
-  border: 1px solid var(--border-medium);
-  border-left: none;
+  border-width: 1px 1px 1px 0;
+  border-style: solid;
+  border-color: var(--border-medium);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   box-shadow: var(--shadow-md);
 }
@@ -633,7 +634,7 @@ body.sidebar-closed #sidebarToggleBtn svg {
 .media-zoom__stage pre code::-webkit-scrollbar-thumb,
 #content .code-run-output .run-body::-webkit-scrollbar-thumb,
 #content .code-input-panel .code-input-area::-webkit-scrollbar-thumb {
-  background: var(--border-medium);
+  background-color: var(--border-medium);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
