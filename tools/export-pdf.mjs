@@ -33,10 +33,10 @@ import { applyPdfMetadata, writePdfMetadata } from "./pdf-metadata.mjs";
 
 const PDF_SCALE = 0.8;
 const PDF_MARGINS = {
-  // Trimmed slightly for denser pages while leaving room for the stamped
-  // running header (top) and footer (bottom).
-  top: "0.75in",
-  bottom: "0.7in",
+  // Leave extra space in the band around the stamped running header (top)
+  // and footer page number (bottom) so body text never crowds them.
+  top: "0.8in",
+  bottom: "0.8in",
   left: "0in",
   right: "0in",
 };
@@ -96,9 +96,15 @@ const PRINT_CSS = `
     --content-measure: 42rem;
   }
 
+  #content h1,
+  #content h2,
+  #content h3,
+  #content h4,
+  #content h5,
+  #content h6,
   #content .chapter-kicker,
-  #content .coursebook-section:not(.landing) h1,
-  #content .pdf-intro {
+  #content .pdf-intro,
+  #content .pdf-answers-title {
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
 
@@ -129,9 +135,21 @@ const PRINT_CSS = `
   /* Section headings keep the browser's 0.83em bottom margin, which costs
      most of a line under every h2 on paper. Tighten it for print, and give
      the text a little more air above its rule. */
+  /* Helvetica Neue Bold reads larger than the old serif heading scale; keep
+     the hierarchy while tightening the top levels. */
+  #content h1 {
+    font-size: 1.7em;
+  }
   #content h2 {
+    font-size: 1.3em;
     margin-bottom: 0.5em;
     padding-bottom: 7px;
+  }
+  #content h3 {
+    font-size: 1.16em;
+  }
+  #content h4 {
+    font-size: 1.04em;
   }
 
   /* Cover block for the first page (label/term/institution options): a real
@@ -227,7 +245,7 @@ const PRINT_CSS = `
   /* Compact paper rhythm in a 42rem measure. */
   #content {
     font-size: 17.5px !important;
-    line-height: 1.55 !important;
+    line-height: 1.62 !important;
   }
 
   #content p {
@@ -407,7 +425,7 @@ const PRINT_CSS = `
     padding: 16px 20px !important;
     /* Reset the screen 0.92em so the nested code size is not squared. */
     font-size: 1em !important;
-    line-height: 1.55 !important;
+    line-height: 1.6 !important;
     overflow: visible !important;
   }
 
@@ -435,7 +453,7 @@ const PRINT_CSS = `
   }
 
   #content pre code {
-    font-size: 0.9em !important;
+    font-size: 0.86em !important;
   }
 
   /* On paper, indexed terms are bold where defined; drop the accent dotted
