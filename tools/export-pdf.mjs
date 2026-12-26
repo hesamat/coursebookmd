@@ -16,19 +16,17 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 import {
   PDFArray,
   PDFDocument,
   PDFName,
+  StandardFonts,
   beginMarkedContent,
   endMarkedContent,
   rgb,
 } from "pdf-lib";
-import fontkit from "@pdf-lib/fontkit";
 import { exportHtmlFromMarkdown } from "./export-html.mjs";
 import { relocateAnswerReveals } from "./answer-reveals.mjs";
 import { applyPdfMetadata, writePdfMetadata } from "./pdf-metadata.mjs";
@@ -52,109 +50,6 @@ const PDF_DEFAULT_ZOOM = 0.8;
 // align with the content column: 672 CSS px * 0.75pt/px * scale 0.8.
 const CONTENT_MEASURE_PT = 403.2;
 
-const require = createRequire(import.meta.url);
-
-/**
- * Embed the print fonts in the PDF styling so exports are independent of
- * fonts installed on the exporting machine. Fontsource packages ship the
- * WOFF2 subsets and their licenses.
- */
-function embeddedFontFace(family, packageName, file, weight, style = "normal") {
-  const fontPath = require.resolve(`${packageName}/files/${file}`);
-  const data = readFileSync(fontPath).toString("base64");
-  return `@font-face {
-    font-family: "${family}";
-    src: url("data:font/woff2;base64,${data}") format("woff2");
-    font-weight: ${weight};
-    font-style: ${style};
-    font-display: block;
-  }`;
-}
-
-const PRINT_FONT_FACES = [
-  embeddedFontFace(
-    "Archivo",
-    "@fontsource/archivo",
-    "archivo-latin-700-normal.woff2",
-    700,
-  ),
-  embeddedFontFace(
-    "Archivo",
-    "@fontsource/archivo",
-    "archivo-latin-700-italic.woff2",
-    700,
-    "italic",
-  ),
-  embeddedFontFace(
-    "STIX Two Text",
-    "@fontsource/stix-two-text",
-    "stix-two-text-latin-400-normal.woff2",
-    400,
-  ),
-  embeddedFontFace(
-    "STIX Two Text",
-    "@fontsource/stix-two-text",
-    "stix-two-text-latin-400-italic.woff2",
-    400,
-    "italic",
-  ),
-  embeddedFontFace(
-    "STIX Two Text",
-    "@fontsource/stix-two-text",
-    "stix-two-text-latin-700-normal.woff2",
-    700,
-  ),
-  embeddedFontFace(
-    "STIX Two Text",
-    "@fontsource/stix-two-text",
-    "stix-two-text-latin-700-italic.woff2",
-    700,
-    "italic",
-  ),
-  embeddedFontFace(
-    "Source Sans 3",
-    "@fontsource/source-sans-3",
-    "source-sans-3-latin-400-normal.woff2",
-    400,
-  ),
-  embeddedFontFace(
-    "Source Sans 3",
-    "@fontsource/source-sans-3",
-    "source-sans-3-latin-400-italic.woff2",
-    400,
-    "italic",
-  ),
-  embeddedFontFace(
-    "Source Sans 3",
-    "@fontsource/source-sans-3",
-    "source-sans-3-latin-700-normal.woff2",
-    700,
-  ),
-  embeddedFontFace(
-    "Source Sans 3",
-    "@fontsource/source-sans-3",
-    "source-sans-3-latin-700-italic.woff2",
-    700,
-    "italic",
-  ),
-  embeddedFontFace(
-    "Fira Code",
-    "@fontsource/fira-code",
-    "fira-code-latin-400-normal.woff2",
-    400,
-  ),
-  embeddedFontFace(
-    "Fira Code",
-    "@fontsource/fira-code",
-    "fira-code-latin-700-normal.woff2",
-    700,
-  ),
-].join("\n");
-
-const HEADER_FONT_BYTES = readFileSync(
-  new URL("../src/assets/fonts/SourceSans3-Regular.ttf", import.meta.url),
-);
-
 /**
  * Print-time CSS injected after the document's own print stylesheet. It
  * only tweaks rendering details (color fidelity, code-block line layout)
@@ -165,8 +60,6 @@ const HEADER_FONT_BYTES = readFileSync(
  * linearizing sections, avoiding bad page breaks).
  */
 const PRINT_CSS = `
-${PRINT_FONT_FACES}
-
   html,
   body,
   #content {
@@ -174,13 +67,6 @@ ${PRINT_FONT_FACES}
     -webkit-font-smoothing: auto !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    font-synthesis: none !important;
-  }
-
-  html *,
-  body *,
-  #content * {
-    font-synthesis: none !important;
   }
 
   #content pre.shiki code {
@@ -208,32 +94,12 @@ ${PRINT_FONT_FACES}
      like every other content child. */
   #content {
     --content-measure: 42rem;
-    --font-heading: "Archivo", "Source Sans 3", Arial, sans-serif !important;
-    --font-serif: "STIX Two Text", Georgia, serif !important;
-    --font-sans: "Source Sans 3", Arial, sans-serif !important;
-    --font-mono: "Fira Code", Menlo, monospace !important;
-    font-family: var(--font-serif) !important;
   }
 
-  /* Print voice: Archivo Bold for headings, STIX Two Text for prose and
-     quote text, Source Sans 3 for kickers, labels, tables, and captions,
-     and Fira Code for code. */
-  #content h1,
-  #content h2,
-  #content h3,
-  #content h4,
-  #content h5,
-  #content h6,
   #content .chapter-kicker,
   #content .coursebook-section:not(.landing) h1,
-  #content .pdf-answers-title {
-    font-family: var(--font-heading) !important;
-    font-weight: 700 !important;
-  }
-
-  #content .pdf-intro,
-  #content .pdf-answer-label {
-    font-family: var(--font-sans) !important;
+  #content .pdf-intro {
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
 
   /* Reading-app navigation state must never print: the active-heading
@@ -472,7 +338,6 @@ ${PRINT_FONT_FACES}
   }
 
   #content table {
-    font-family: var(--font-sans) !important;
     font-size: 0.96em !important;
   }
 
@@ -488,7 +353,6 @@ ${PRINT_FONT_FACES}
   }
 
   #content .figure-caption {
-    font-family: var(--font-sans) !important;
     font-size: 0.88em !important;
     margin-top: 0.5em !important;
   }
@@ -1376,8 +1240,7 @@ async function stampHeaderFooter(pdfPath, { courseTitle, sections, intro }) {
   const bytes = await fs.readFile(pdfPath);
   const doc = await PDFDocument.load(bytes);
   applyPdfMetadata(doc, courseTitle);
-  doc.registerFontkit(fontkit);
-  const font = await doc.embedFont(HEADER_FONT_BYTES, { subset: true });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const total = pages.length;
 
