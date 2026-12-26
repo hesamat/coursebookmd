@@ -658,6 +658,12 @@ function labelTryItYourselfPrompts(rootEl) {
   const targets = scopes.length > 0 ? scopes : [rootEl];
 
   for (const scope of targets) {
+    // Clear labels from any prior pass so a reveal that lost its paired
+    // prompt falls back to the normal Answer label instead of keeping stale
+    // prompt numbering.
+    for (const answer of scope.querySelectorAll("details.answer-reveal")) {
+      delete answer.dataset.promptLabel;
+    }
     const chapter = chapterNumberForScope(scope);
     let index = 0;
     for (const bq of scope.querySelectorAll("blockquote.admonition")) {
