@@ -16,6 +16,26 @@ vi.mock("../core/theme-manager.js", () => ({
     getCurrentTheme: () => "dark",
     getPalette: () => "warm-graphite",
   },
+  PALETTES: [
+    "espresso",
+    "copper",
+    "warm-graphite",
+    "indigo",
+    "blue-slate",
+    "forest",
+    "burgundy",
+    "charcoal",
+  ],
+  PALETTE_LABELS: {
+    espresso: "Espresso",
+    copper: "Copper Brown",
+    "warm-graphite": "Teal",
+    indigo: "Royal Blue",
+    "blue-slate": "Ocean Blue",
+    forest: "Forest Green",
+    burgundy: "Burgundy",
+    charcoal: "Charcoal",
+  },
 }));
 
 vi.mock("../core/coursebook-loader.js", async (importOriginal) => {

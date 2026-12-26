@@ -42,6 +42,26 @@ vi.mock("../core/theme-manager.js", () => ({
     getCurrentTheme: () => "dark",
     getPalette: () => "warm-graphite",
   },
+  PALETTES: [
+    "espresso",
+    "copper",
+    "warm-graphite",
+    "indigo",
+    "blue-slate",
+    "forest",
+    "burgundy",
+    "charcoal",
+  ],
+  PALETTE_LABELS: {
+    espresso: "Espresso",
+    copper: "Copper Brown",
+    "warm-graphite": "Teal",
+    indigo: "Royal Blue",
+    "blue-slate": "Ocean Blue",
+    forest: "Forest Green",
+    burgundy: "Burgundy",
+    charcoal: "Charcoal",
+  },
 }));
 
 import { renderMarkdown } from "../renderer/markdown-renderer.js";
@@ -515,12 +535,28 @@ describe("coursebook-exporter", () => {
       );
     });
 
-    it("renders the floating theme action", async () => {
+    it("renders the floating theme and palette actions", async () => {
       const html = await exportCoursebookHtml(mockCoursebook);
       expect(html).toContain('class="action-cluster"');
       // The export has no presentation mode.
       expect(html).not.toContain('id="presentBtn"');
       expect(html).toContain('id="themeToggleBtn"');
+      expect(html).toContain('id="paletteToggleBtn"');
+      expect(html).toContain('id="paletteMenu"');
+      // All eight palettes are offered in the picker.
+      expect(html.match(/class="export-palette__option/g)).toHaveLength(8);
+      for (const palette of [
+        "espresso",
+        "copper",
+        "warm-graphite",
+        "indigo",
+        "blue-slate",
+        "forest",
+        "burgundy",
+        "charcoal",
+      ]) {
+        expect(html).toContain(`data-palette="${palette}"`);
+      }
       expect(html).not.toContain("theme-toggle-float");
       // The cluster styles are the app's own (controls.css), not export-local.
       expect(html).not.toContain(".export-actions");

@@ -39,7 +39,7 @@
   --content-surface-elevated: #f5f3f1;
   --content-surface-hover: rgba(var(--content-color-slate), 0.045);
   --content-input-bg: #ffffff;
-  --content-theme-bg: #f9f8f7;
+  --content-theme-bg: #fcfbfa;
   --content-accent: rgba(var(--content-color-primary), 0.95);
 
   /* --- TEXT HIERARCHY --- */
@@ -70,7 +70,7 @@
   --surface-elevated: #f5f3f1;
   --surface-sunken: #f2efed;
   --surface-hover: rgba(var(--color-slate), 0.05);
-  --theme-bg: #f9f8f7;
+  --theme-bg: #fcfbfa;
   --theme-bg-gradient: none;
 
   /* Iframes always render light regardless of theme — external pages and
@@ -265,8 +265,8 @@ body {
 }
 
 [data-palette="espresso"] {
-  --theme-bg: #f9f8f7;
-  --content-theme-bg: #f9f8f7;
+  --theme-bg: #fcfbfa;
+  --content-theme-bg: #fcfbfa;
   --surface-sunken: #f2efed;
   --surface-elevated: #f5f3f1;
   --content-surface-elevated: #f5f3f1;

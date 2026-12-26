@@ -148,7 +148,7 @@ test.describe("HTML export", () => {
     // instead of falling back to the browser's white body background.
     expect(
       await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
-    ).toBe("rgb(249, 248, 247)");
+    ).toBe("rgb(252, 251, 250)");
 
     // Chapter navigation works inside the standalone document.
     await page
@@ -761,6 +761,61 @@ test.describe("HTML export", () => {
       page.locator("#chapterList .chapter-item-wrapper").first(),
     ).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  });
+
+  test("the exported viewer switches palettes and remembers the choice", async ({
+    page,
+  }) => {
+    const target = await loadSharedExport(page);
+    await expect(page.locator("html")).toHaveAttribute("data-palette", "espresso");
+    await expect(page.locator("#paletteToggleBtn")).toBeVisible();
+
+    await page.locator("#paletteToggleBtn").click();
+    await expect(page.locator("#paletteMenu")).toBeVisible();
+    await expect(page.locator("#paletteToggleBtn")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(page.locator('#paletteMenu [data-palette="espresso"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await page.locator('#paletteMenu [data-palette="copper"]').click();
+    await expect(page.locator("#paletteMenu")).toBeHidden();
+    await expect(page.locator("#paletteToggleBtn")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(page.locator("html")).toHaveAttribute("data-palette", "copper");
+    await expect(page.locator('#paletteMenu [data-palette="copper"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    ).toBe("rgb(251, 247, 246)");
+
+    // Toggling light/dark must keep the selected palette.
+    await page.locator("#themeToggleBtn").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-palette", "copper");
+    await page.locator("#themeToggleBtn").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-palette", "copper");
+
+    // Escape closes the picker.
+    await page.locator("#paletteToggleBtn").click();
+    await expect(page.locator("#paletteMenu")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#paletteMenu")).toBeHidden();
+
+    // The per-book palette choice persists across reloads.
+    await page.goto(`file://${target}`);
+    await expect(
+      page.locator("#chapterList .chapter-item-wrapper").first(),
+    ).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-palette", "copper");
   });
 
   test("the exported viewer runs javascript blocks from file://", async ({ page }) => {
