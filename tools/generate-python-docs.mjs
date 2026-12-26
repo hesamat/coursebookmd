@@ -19,7 +19,7 @@ import { JSDOM } from "jsdom";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export const PYTHON_DOCS_VERSION = "3.14";
+export const PYTHON_DOCS_VERSION = "3.15";
 export const PYTHON_DOCS_SOURCE_URL = `https://docs.python.org/${PYTHON_DOCS_VERSION}/builtins/functions.html`;
 // Link to the exact docs version the cards were generated from, so a hovered
 // signature and the page it opens cannot drift apart.
