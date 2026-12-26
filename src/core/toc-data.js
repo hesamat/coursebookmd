@@ -17,12 +17,15 @@
 /**
  * Extract TOC items from a section's headings.
  * Skips H1 (the chapter title is already shown as the nav item).
+ * Pass `{ includeH3: false }` for chapters whose sidebar TOC should list
+ * only top-level sections (the overview page hides its H3s).
  *
  * @param {HTMLElement} section - The section element to scan
+ * @param {{ includeH3?: boolean }} [opts]
  * @returns {TocItem[]}
  */
-export function extractTocItems(section) {
-  const headings = Array.from(section.querySelectorAll("h2, h3"));
+export function extractTocItems(section, { includeH3 = true } = {}) {
+  const headings = Array.from(section.querySelectorAll(includeH3 ? "h2, h3" : "h2"));
   return headings.map((heading) => {
     const numSpan = heading.querySelector(".heading-number");
     const text = numSpan

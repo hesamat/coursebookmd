@@ -494,7 +494,9 @@ export function createChapterRenderer(deps) {
     const section = state.contentEl.querySelector(`#${CSS.escape(sectionId)}`);
     if (!section) return;
 
-    const tocItems = extractTocItems(section);
+    // The overview page's H3s are chapter-group labels already rendered as
+    // sidebar group headers; list only its H2s in the inline TOC.
+    const tocItems = extractTocItems(section, { includeH3: chapterIdx !== -1 });
     for (let itemIdx = 0; itemIdx < tocItems.length; itemIdx++) {
       const item = tocItems[itemIdx];
       const btn = document.createElement("button");

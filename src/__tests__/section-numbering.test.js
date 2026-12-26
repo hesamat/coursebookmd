@@ -261,8 +261,27 @@ describe("section-numbering", () => {
       ]);
     });
 
+    it("numbers a 00- prequel as chapter 0 without advancing chapter 1", () => {
+      const sections = [
+        [makeHeading("H1")], // landing/overview — unnumbered
+        [makeHeading("H1"), makeHeading("H2"), makeHeading("H3"), makeHeading("H2")], // 00- prequel
+        [makeHeading("H1"), makeHeading("H2")], // chapter 1
+      ];
+      const chapters = [
+        { kind: "prequel", ordinal: 0 },
+        { kind: "chapter", ordinal: 1 },
+      ];
+      expect(computeCoursebookSectionNumbers(sections, chapters)).toEqual([
+        [""],
+        ["0", "0.1", "0.1.1", "0.2"],
+        ["1", "1.1"],
+      ]);
+    });
+
     it("leaves a zero-chapter coursebook unnumbered", () => {
-      expect(computeCoursebookSectionNumbers([[makeHeading("H1")]], [])).toEqual([[""]]);
+      expect(
+        computeCoursebookSectionNumbers([[makeHeading("H1"), makeHeading("H2")]], []),
+      ).toEqual([["", ""]]);
     });
   });
 });

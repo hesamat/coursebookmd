@@ -20,18 +20,32 @@ function safeSet(key, value) {
   }
 }
 
-/** @typedef {"warm-graphite" | "indigo" | "blue-slate"} Palette */
+/** @typedef {"warm-graphite" | "indigo" | "blue-slate" | "espresso" | "copper" | "forest" | "burgundy" | "charcoal"} Palette */
 
 /** @type {Palette[]} */
-export const PALETTES = ["warm-graphite", "indigo", "blue-slate"];
+export const PALETTES = [
+  "espresso",
+  "copper",
+  "warm-graphite",
+  "indigo",
+  "blue-slate",
+  "forest",
+  "burgundy",
+  "charcoal",
+];
 
 export const PALETTE_LABELS = {
-  "warm-graphite": "Warm Graphite",
-  indigo: "Cool Indigo",
-  "blue-slate": "Blue Slate",
+  espresso: "Espresso",
+  copper: "Copper Brown",
+  "warm-graphite": "Teal",
+  indigo: "Royal Blue",
+  "blue-slate": "Ocean Blue",
+  forest: "Forest Green",
+  burgundy: "Burgundy",
+  charcoal: "Charcoal",
 };
 
-const DEFAULT_PALETTE = "warm-graphite";
+const DEFAULT_PALETTE = "espresso";
 
 export class ThemeManager {
   static THEME_KEY = "coursebookmd_theme";

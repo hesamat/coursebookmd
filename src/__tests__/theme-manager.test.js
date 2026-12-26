@@ -3,14 +3,24 @@ import { ThemeManager, PALETTES, PALETTE_LABELS } from "../core/theme-manager.js
 
 describe("theme-manager", () => {
   describe("constants", () => {
-    it("exports the three palettes", () => {
-      expect(PALETTES).toEqual(["warm-graphite", "indigo", "blue-slate"]);
+    it("exports the supported palettes", () => {
+      expect(PALETTES).toEqual([
+        "espresso",
+        "copper",
+        "warm-graphite",
+        "indigo",
+        "blue-slate",
+        "forest",
+        "burgundy",
+        "charcoal",
+      ]);
     });
 
-    it("exports labels for all palettes", () => {
+    it("exports labels for all and only the supported palettes", () => {
       for (const palette of PALETTES) {
         expect(PALETTE_LABELS[palette]).toBeTruthy();
       }
+      expect(Object.keys(PALETTE_LABELS).sort()).toEqual([...PALETTES].sort());
     });
   });
 
@@ -38,12 +48,12 @@ describe("theme-manager", () => {
     });
 
     it("returns the default palette when nothing is stored", () => {
-      expect(ThemeManager.getPalette()).toBe("warm-graphite");
+      expect(ThemeManager.getPalette()).toBe("espresso");
     });
 
     it("returns the default palette when stored value is invalid", () => {
       localStorage.setItem("coursebookmd_palette", "nonexistent");
-      expect(ThemeManager.getPalette()).toBe("warm-graphite");
+      expect(ThemeManager.getPalette()).toBe("espresso");
     });
   });
 
