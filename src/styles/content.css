@@ -175,11 +175,12 @@
 
 #content table caption {
   caption-side: top;
-  padding: 0 0 8px;
+  padding: 0 0 9px;
   color: var(--text-medium);
-  font-size: 0.9em;
+  font-size: 0.88em;
   font-style: italic;
-  text-align: left;
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* On a phone, auto table layout compresses a wide table to one narrow word
